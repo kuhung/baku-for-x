@@ -1,6 +1,6 @@
 {
   "name": "baku-for-x",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -18,6 +18,8 @@
     "test": "node --test server/test/*.test.js extension/test/*.test.js",
     "eval": "node server/src/eval.js",
     "logs": "node server/src/eval.js --remote --logs",
-    "pack": "node scripts/pack.mjs"
+    "pack": "node scripts/pack.mjs",
+    "media:prepare": "node scripts/prepare-media.mjs",
+    "media:finalize": "python3 scripts/finalize-media.py"
   }
 }

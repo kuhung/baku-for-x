@@ -1,5 +1,5 @@
-/* Baku (静貘) · shape: app screen · genre: quiet-minimal · theme: Ink, Washi & Celadon
- * nav: popup header · signature: quiet-review ledger on washi paper · states: loading, empty, error, disabled */
+/* Baku (静貘) · shape: app screen · genre: quiet-minimal · theme: Celadon & Ink
+ * nav: popup header · signature: quiet-review ledger on celadon surfaces · states: loading, empty, error, disabled */
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -161,21 +161,21 @@ input:disabled {
 }
 
 .status-pill.is-ok::before {
-  background: var(--color-paid);
+  background: var(--color-ok);
 }
 
 .status-pill.is-err {
-  color: var(--color-error);
-  background: var(--color-error-soft);
+  color: var(--color-warn);
+  background: var(--color-warn-soft);
 }
 
 .status-pill.is-err::before {
-  background: var(--color-error);
+  background: var(--color-warn);
 }
 
 .status-pill.is-err:hover {
-  background: var(--color-error-soft);
-  color: var(--color-error);
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
 }
 
 .status-pill.is-muted {
@@ -232,7 +232,7 @@ input:disabled {
 
 .switch input:checked + .slider {
   background: var(--color-board);
-  border-color: var(--color-board);
+  border-color: transparent;
 }
 
 .switch input:checked + .slider::before {
@@ -244,8 +244,9 @@ input:disabled {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  background: var(--color-paper-2);
-  border: 1px solid var(--color-rule);
+  background: var(--color-field);
+  color: var(--color-field-ink);
+  border: 1px solid transparent;
   border-radius: var(--radius-card);
   padding: var(--space-sm);
   margin-bottom: var(--space-sm);
@@ -274,7 +275,7 @@ input:disabled {
   padding: 0;
   border: 1px solid var(--color-rule);
   border-radius: 12px;
-  background: var(--color-cotton);
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -300,16 +301,6 @@ input:disabled {
 .baku-companion.is-paused {
   opacity: 0.62;
   filter: grayscale(0.75);
-}
-
-@media (prefers-color-scheme: dark) {
-  .baku-companion {
-    background: oklch(88% 0.008 85);
-    border-color: oklch(72% 0.010 82);
-  }
-  .baku-companion:hover {
-    border-color: oklch(60% 0.012 82);
-  }
 }
 
 .baku-companion-img {
@@ -378,11 +369,11 @@ input:disabled {
 @keyframes popup-baku-evolve {
   0% {
     box-shadow: 0 0 0 0 var(--color-paid-soft);
-    border-color: var(--color-accent);
+    border-color: transparent;
   }
   45% {
     box-shadow: 0 0 0 6px var(--color-paid-soft);
-    border-color: var(--color-accent);
+    border-color: transparent;
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -419,12 +410,12 @@ input:disabled {
 
 .stage-name {
   font-weight: 600;
-  color: var(--color-ink);
+  color: var(--color-field-ink);
   flex-shrink: 0;
 }
 
 .stage-hint {
-  color: var(--color-muted);
+  color: var(--color-field-muted);
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -435,7 +426,7 @@ input:disabled {
 .stage-progress-track {
   height: 2px;
   border-radius: 999px;
-  background: var(--color-rule);
+  background: rgb(15 46 41 / 0.18);
   overflow: hidden;
   margin-top: 5px;
 }
@@ -443,7 +434,7 @@ input:disabled {
 .stage-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--color-accent);
+  background: var(--color-field-ink);
   transition: width var(--dur-short) var(--ease-out);
 }
 
@@ -464,7 +455,7 @@ input:disabled {
 .stat-label {
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-muted);
+  color: var(--color-field-muted);
 }
 
 .stat-val {
@@ -473,7 +464,7 @@ input:disabled {
   font-size: 20px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink);
+  color: var(--color-field-ink);
   line-height: 1.15;
 }
 
@@ -525,6 +516,7 @@ input:disabled {
 .recent-list {
   display: flex;
   flex-direction: column;
+  gap: var(--space-xs);
 }
 
 .recent-empty {
@@ -543,13 +535,15 @@ input:disabled {
   display: flex;
   flex-direction: column;
   gap: var(--space-3xs);
-  padding: var(--space-xs) 0;
+  padding: var(--space-xs);
+  background: var(--color-cotton);
+  border-radius: var(--radius-card);
   border-bottom: 1px solid var(--color-rule);
 }
 
 .recent-item:last-child {
   border-bottom: none;
-  padding-bottom: 0;
+  padding-bottom: var(--space-xs);
 }
 
 .recent-item.is-leaving {
@@ -587,7 +581,7 @@ input:disabled {
 
 .recent-author-link:hover .recent-handle {
   text-decoration: underline;
-  text-decoration-color: var(--color-rule-2);
+  text-decoration-color: currentColor;
   text-underline-offset: 2px;
 }
 
@@ -663,8 +657,8 @@ input:disabled {
   cursor: pointer;
   border: 1px solid var(--color-rule-2);
   border-radius: var(--radius-card);
-  background: transparent;
-  color: var(--color-ink);
+  background: var(--color-board);
+  color: var(--color-board-type);
   padding: var(--space-xs) var(--space-sm);
   font-size: 13px;
   font-weight: 500;
@@ -673,8 +667,9 @@ input:disabled {
 }
 
 .dashboard-btn:hover:not(:disabled) {
-  background: var(--color-paper-2);
-  border-color: var(--color-ink);
+  background: var(--color-board);
+  opacity: 0.9;
+  border-color: transparent;
 }
 
 .toast-float {
@@ -718,7 +713,7 @@ input:disabled {
 
 .toast-undo-btn {
   cursor: pointer;
-  border: 1px solid currentColor;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--color-board-type);
   border-radius: var(--radius-input);
@@ -754,7 +749,7 @@ input:disabled {
 }
 
 .toast-close-btn:hover:not(:disabled) {
-  border-color: currentColor;
+  background: rgb(128 128 128 / 0.14);
 }
 
 @media (max-width: 360px) {

@@ -9,7 +9,8 @@ export const ASSET = {
   triggerAlert: '/assets/baku-trigger-alert.png',
   eatSprite: '/assets/baku-eat-sprite.png',
   toastMunch: '/assets/baku-toast-munch.webp',
-  stage: (n: number) => `/assets/baku-stage-${n}.png`,
+  popup: '/assets/popup-dark-v024.png',
+  dashboard: '/assets/dashboard-dark-v024.png',
 }
 
 export const LINKS = {

@@ -39,7 +39,7 @@ git clone https://github.com/kuhung/baku-for-x.git
 - **Silent hide or frosted mask**: Matched posts are hidden by default (`displayMode: 'hide'`). When 5 or more consecutive replies are hidden, a compact expandable notice remains inline so you can inspect them temporarily. You can also switch to a frosted mask (`mask`) and configure toolbar badge styles (`corner`, `count`, or `none`) in the dashboard.
 - **One-click hide and contextual controls**: Click the Baku icon injected into any tweet action bar to hide a single post with quick **Block `@author`** and **Undo** options. Right-click or Shift-click the icon for a full menu covering single-post hiding, author blocking, and repost/quote author blocking.
 - **Single-post allowlist vs. account trust**: Choose **Allow this post** (`放行此条`) to restore a single tweet without trusting the account, or choose **Trust account** (`信任账号`) to restore all posts from that author and add them to your local whitelist.
-- **Five-stage Baku companion**: The extension popup and dashboard top bar unlock five visual Baku stages one-way as your local cumulative filtered count grows (`0` / `10` / `100` / `500` / `2,500`).
+- **Five-stage progress**: The popup uses a dark theme and a simple Baku mark. The popup and dashboard top bar show five progress stages as your local cumulative filtered count grows (`0` / `10` / `100` / `500` / `2,500`).
 - **Searchable dashboard and JSON backup**: Search recent filtered captures by `@handle` or tweet text, review local blacklists, cloud blacklists, and local whitelists, and import or export JSON list backups.
 
 ---

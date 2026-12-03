@@ -1,26 +1,50 @@
-/* Baku (静貘) · theme: Ink, Washi & Celadon (light + dark) · genre: quiet-minimal */
+/* Baku palette 2026-12-03. Dark by default, independent of OS.
+ * Explicit data-baku-theme="light" retains the supplied light palette.
+ * X controls follow their host theme in content.css. */
 
 :root {
-  color-scheme: light dark;
-  --color-paper: oklch(98.4% 0.006 85);
-  --color-cotton: oklch(99.6% 0.003 85);
-  --color-paper-active: oklch(99.6% 0.003 85);
-  --color-paper-2: oklch(95.4% 0.008 82);
-  --color-paper-3: oklch(91.5% 0.010 80);
-  --color-ink: oklch(19.5% 0.012 240);
-  --color-ink-2: oklch(34% 0.012 230);
-  --color-muted: oklch(49% 0.010 220);
-  --color-rule: oklch(89.5% 0.009 82);
-  --color-rule-2: oklch(80.5% 0.012 80);
-  --color-board: oklch(20.5% 0.014 235);
-  --color-board-type: oklch(98.4% 0.006 85);
-  --color-knob: oklch(99.6% 0.003 85);
-  --color-accent: oklch(47% 0.095 178);
-  --color-paid: oklch(45% 0.095 178);
-  --color-paid-soft: oklch(47% 0.095 178 / 0.12);
-  --color-error: oklch(52% 0.175 28);
-  --color-error-soft: oklch(52% 0.175 28 / 0.12);
-  --color-focus: oklch(47% 0.095 178);
+  color-scheme: dark;
+
+  /* 底色层级：页面 → 卡片；凹槽、按下用 paper-2 / paper-3 */
+  --color-paper: #0f1716;
+  --color-cotton: #18211f;
+  --color-paper-active: #3a4d48;
+  --color-paper-2: #22302d;
+  --color-paper-3: #2c3c38;
+
+  /* 文字 */
+  --color-ink: #e9f6f2;
+  --color-ink-2: #c9dbd6;
+  --color-muted: #9db3ae;
+
+  /* 线条：全部透明，不画线 */
+  --color-rule: transparent;
+  --color-rule-2: transparent;
+
+  /* 深色实心块（主按钮）和上面的字 */
+  --color-board: #e9f6f2;
+  --color-board-type: #0f1716;
+  --color-knob: #e9f6f2;
+
+  /* 强调色：当文字用的霁青（在浅底上对比度够） */
+  --color-accent: #7ee3d3;
+  --color-paid: #7ee3d3;
+  --color-paid-soft: rgb(94 194 178 / 0.18);
+
+  --color-error: #ff9b8f;
+  --color-error-soft: #3a2220;
+  --color-focus: #e9f6f2;
+
+  /* 新增 */
+  --color-hover: #1c2826;          /* 行、按钮悬停 */
+  --color-field: #5ec2b2;          /* 霁青品牌块（弹窗主卡），上面用深色字 */
+  --color-field-ink: #0f2e29;
+  --color-field-muted: #1a4740;
+  --color-warn: #f5c272;           /* 飞轮连不上之类的提示 */
+  --color-warn-soft: #36291a;
+  --color-ok: #7ee3d3;             /* 在线圆点、撤销 */
+  --color-glow: #53e5ce;           /* 工具栏图标上的星光计数 */
+
   --font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-body: var(--font-display);
   --font-outlier: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -41,26 +65,34 @@
   --press-groove: 0 0 0 1px var(--color-rule);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-paper: oklch(15.5% 0.009 235);
-    --color-cotton: oklch(19.5% 0.010 232);
-    --color-paper-active: oklch(27.5% 0.012 228);
-    --color-paper-2: oklch(22.5% 0.010 232);
-    --color-paper-3: oklch(26.5% 0.012 230);
-    --color-ink: oklch(94.8% 0.006 85);
-    --color-ink-2: oklch(80.5% 0.008 85);
-    --color-muted: oklch(67.5% 0.010 220);
-    --color-rule: oklch(28.5% 0.010 230);
-    --color-rule-2: oklch(38.5% 0.012 228);
-    --color-board: oklch(93.5% 0.006 85);
-    --color-board-type: oklch(16% 0.009 235);
-    --color-knob: oklch(95% 0.005 85);
-    --color-accent: oklch(72% 0.105 176);
-    --color-paid: oklch(74% 0.105 176);
-    --color-paid-soft: oklch(72% 0.105 176 / 0.18);
-    --color-error: oklch(71% 0.145 28);
-    --color-error-soft: oklch(71% 0.145 28 / 0.18);
-    --color-focus: oklch(74% 0.105 176);
-  }
+
+:root[data-baku-theme="light"] {
+  color-scheme: light;
+  --color-paper: #e9f6f2;
+  --color-cotton: #fbfefd;
+  --color-paper-active: #fbfefd;
+  --color-paper-2: #d5ece5;
+  --color-paper-3: #c9e4dc;
+  --color-ink: #0f2e29;
+  --color-ink-2: #23433d;
+  --color-muted: #4a6660;
+  --color-rule: transparent;
+  --color-rule-2: transparent;
+  --color-board: #0f2e29;
+  --color-board-type: #e9f6f2;
+  --color-knob: #fbfefd;
+  --color-accent: #0f766e;
+  --color-paid: #0f766e;
+  --color-paid-soft: rgb(94 194 178 / 0.22);
+  --color-error: #b42318;
+  --color-error-soft: #fbe4e1;
+  --color-focus: #0f2e29;
+  --color-hover: #dff1ec;
+  --color-field: #5ec2b2;
+  --color-field-ink: #0f2e29;
+  --color-field-muted: #1a4740;
+  --color-warn: #8a4b00;
+  --color-warn-soft: #fbedd5;
+  --color-ok: #0f766e;
+  --color-glow: #53e5ce;
 }

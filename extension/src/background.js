@@ -1424,10 +1424,10 @@ if (typeof importScripts === 'function') {
         try {
           await action.setBadgeText({ ...tabScope, text });
           if (text && typeof action.setBadgeBackgroundColor === 'function') {
-            await action.setBadgeBackgroundColor({ ...tabScope, color: '#1D6F63' });
+            await action.setBadgeBackgroundColor({ ...tabScope, color: '#0F766E' });
           }
           if (text && typeof action.setBadgeTextColor === 'function') {
-            await action.setBadgeTextColor({ ...tabScope, color: '#FAF9F5' });
+            await action.setBadgeTextColor({ ...tabScope, color: '#E9F6F2' });
           }
         } catch {
           // ignore

@@ -10,90 +10,72 @@
   --antislop-space-lg: 24px;
   --antislop-dur-micro: 120ms;
   --antislop-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-
-  --antislop-dim-mask-bg: rgba(21, 32, 43, 0.84);
-  --antislop-dim-pill-bg: rgba(139, 152, 165, 0.16);
-  --antislop-dim-border: rgba(139, 152, 165, 0.32);
-  --antislop-dim-muted: #9aa7b3;
-  --antislop-dim-menu-bg: #15202b;
-  --antislop-dim-menu-fg: #f7f9f9;
-  --antislop-dim-menu-hover: rgba(255, 255, 255, 0.09);
-  --antislop-dim-menu-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
-  --antislop-dim-focus: #5ec2b2;
-  --antislop-dim-baku-hover: rgba(94, 194, 178, 0.16);
-  --antislop-dim-sparkle: #5ec2b2;
-
-  --antislop-light-mask-bg: rgba(255, 255, 255, 0.86);
-  --antislop-light-pill-bg: rgba(15, 20, 25, 0.06);
-  --antislop-light-border: rgba(83, 100, 113, 0.38);
-  --antislop-light-muted: #536471;
-  --antislop-light-menu-bg: #ffffff;
-  --antislop-light-menu-fg: #0f1419;
-  --antislop-light-menu-hover: rgba(15, 20, 25, 0.06);
-  --antislop-light-menu-shadow: 0 4px 16px rgba(101, 119, 134, 0.2);
-  --antislop-light-focus: #1d6f63;
-  --antislop-light-baku-hover: rgba(29, 111, 99, 0.12);
-  --antislop-light-sparkle: #1d6f63;
-
-  --antislop-black-mask-bg: rgba(11, 14, 17, 0.84);
-  --antislop-black-pill-bg: rgba(231, 233, 234, 0.11);
-  --antislop-black-border: rgb(62, 68, 72);
-  --antislop-black-muted: #98a2ac;
-  --antislop-black-menu-bg: #16181c;
-  --antislop-black-menu-fg: #e7e9ea;
-  --antislop-black-menu-hover: rgba(231, 233, 234, 0.09);
-  --antislop-black-menu-shadow: 0 4px 16px rgba(255, 255, 255, 0.12);
-  --antislop-black-focus: #5ec2b2;
-  --antislop-black-baku-hover: rgba(94, 194, 178, 0.16);
-  --antislop-black-sparkle: #5ec2b2;
-
-  --antislop-toast-bg: #0f1419;
-  --antislop-toast-fg: #f7f9f9;
-  --antislop-toast-border: rgba(255, 255, 255, 0.2);
-  --antislop-toast-btn-border: rgba(255, 255, 255, 0.36);
-  --antislop-toast-btn-hover: rgba(255, 255, 255, 0.14);
-  --antislop-toast-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-  --antislop-toast-focus: #5ec2b2;
-
-  --antislop-mask-bg: var(--antislop-dim-mask-bg);
-  --antislop-pill-bg: var(--antislop-dim-pill-bg);
-  --antislop-border: var(--antislop-dim-border);
-  --antislop-muted: var(--antislop-dim-muted);
-  --antislop-menu-bg: var(--antislop-dim-menu-bg);
-  --antislop-menu-fg: var(--antislop-dim-menu-fg);
-  --antislop-menu-hover: var(--antislop-dim-menu-hover);
-  --antislop-menu-shadow: var(--antislop-dim-menu-shadow);
-  --antislop-focus: var(--antislop-dim-focus);
-  --antislop-baku-hover-bg: var(--antislop-dim-baku-hover);
-  --antislop-sparkle-color: var(--antislop-dim-sparkle);
 }
 
+/* X palette from the supplied 2026-12-03 scheme; retain the current theme detector. */
 :root[data-antislop-theme="light"] {
-  --antislop-mask-bg: var(--antislop-light-mask-bg);
-  --antislop-pill-bg: var(--antislop-light-pill-bg);
-  --antislop-border: var(--antislop-light-border);
-  --antislop-muted: var(--antislop-light-muted);
-  --antislop-menu-bg: var(--antislop-light-menu-bg);
-  --antislop-menu-fg: var(--antislop-light-menu-fg);
-  --antislop-menu-hover: var(--antislop-light-menu-hover);
-  --antislop-menu-shadow: var(--antislop-light-menu-shadow);
-  --antislop-focus: var(--antislop-light-focus);
-  --antislop-baku-hover-bg: var(--antislop-light-baku-hover);
-  --antislop-sparkle-color: var(--antislop-light-sparkle);
+  --baku-x-bg: #ffffff;
+  --baku-x-ink: #0f1419;
+  --baku-x-dim: #536471;
+  --baku-x-chip: rgb(15 20 25 / 0.08);        /* 遮罩上的「展开」「不是 Slop」 */
+  --baku-x-chip-hover: rgb(15 20 25 / 0.14);
+  --baku-x-chip-on: #0f1419;                   /* 按下/菜单打开时 */
+  --baku-x-chip-on-ink: #ffffff;
+  --baku-x-pop: #ffffff;                       /* 放行菜单、吞帖菜单 */
+  --baku-x-mint: #0f766e;                      /* 吞帖图标悬停底、强调字 */
+  --baku-x-danger: #f4212e;                    /* 菜单里的「拉黑」 */
+}
+:root:not([data-antislop-theme]),
+:root[data-antislop-theme="dim"] {
+  --baku-x-bg: #15202b;
+  --baku-x-ink: #e7e9ea;
+  --baku-x-dim: #8b98a5;
+  --baku-x-chip: rgb(231 233 234 / 0.08);
+  --baku-x-chip-hover: rgb(231 233 234 / 0.14);
+  --baku-x-chip-on: #eff3f4;
+  --baku-x-chip-on-ink: #0f1419;
+  --baku-x-pop: #15202b;
+  --baku-x-mint: #5ec2b2;
+  --baku-x-danger: #f4212e;
+}
+:root[data-antislop-theme="lights-out"] {
+  --baku-x-bg: #000000;
+  --baku-x-ink: #e7e9ea;
+  --baku-x-dim: #71767b;
+  --baku-x-chip: rgb(231 233 234 / 0.08);
+  --baku-x-chip-hover: rgb(231 233 234 / 0.14);
+  --baku-x-chip-on: #eff3f4;
+  --baku-x-chip-on-ink: #0f1419;
+  --baku-x-pop: #000000;
+  --baku-x-mint: #5ec2b2;
+  --baku-x-danger: #f4212e;
+}
+/* 吞掉后的提示条三种主题共用 */
+:root {
+  --baku-toast-bg: #0f1419;
+  --baku-toast-ink: #f7f9f9;
+  --baku-toast-action: #7ee3d3;   /* 「撤销」 */
 }
 
-:root[data-antislop-theme="lights-out"] {
-  --antislop-mask-bg: var(--antislop-black-mask-bg);
-  --antislop-pill-bg: var(--antislop-black-pill-bg);
-  --antislop-border: var(--antislop-black-border);
-  --antislop-muted: var(--antislop-black-muted);
-  --antislop-menu-bg: var(--antislop-black-menu-bg);
-  --antislop-menu-fg: var(--antislop-black-menu-fg);
-  --antislop-menu-hover: var(--antislop-black-menu-hover);
-  --antislop-menu-shadow: var(--antislop-black-menu-shadow);
-  --antislop-focus: var(--antislop-black-focus);
-  --antislop-baku-hover-bg: var(--antislop-black-baku-hover);
-  --antislop-sparkle-color: var(--antislop-black-sparkle);
+:root {
+  --antislop-mask-bg: color-mix(in srgb, var(--baku-x-bg) 86%, transparent);
+  --antislop-pill-bg: var(--baku-x-chip);
+  --antislop-border: transparent;
+  --antislop-muted: var(--baku-x-dim);
+  --antislop-menu-bg: var(--baku-x-pop);
+  --antislop-menu-fg: var(--baku-x-ink);
+  --antislop-menu-hover: var(--baku-x-chip-hover);
+  --antislop-menu-shadow: 0 4px 20px rgb(0 0 0 / 0.18);
+  --antislop-focus: var(--baku-x-mint);
+  --antislop-baku-hover-bg: color-mix(in srgb, var(--baku-x-mint) 16%, transparent);
+  --antislop-sparkle-color: var(--baku-x-mint);
+  --antislop-toast-bg: var(--baku-toast-bg);
+  --antislop-toast-fg: var(--baku-toast-ink);
+  --antislop-toast-border: transparent;
+  --antislop-toast-btn-border: transparent;
+  --antislop-toast-btn-hover: rgb(255 255 255 / 0.14);
+  --antislop-toast-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
+  --antislop-toast-focus: var(--baku-toast-action);
 }
 
 article[data-antislop-state="hidden"] {
@@ -237,8 +219,15 @@ article.antislop-peek-highlight {
   color: var(--antislop-menu-fg);
 }
 
+.antislop-btn[aria-expanded="true"] {
+  background: var(--baku-x-chip-on);
+  color: var(--baku-x-chip-on-ink);
+}
+
 .antislop-btn:active:not(:disabled) {
   transform: translateY(1px);
+  background: var(--baku-x-chip-on);
+  color: var(--baku-x-chip-on-ink);
 }
 
 .antislop-btn:disabled,
@@ -528,6 +517,10 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
   background: var(--antislop-menu-hover);
 }
 
+.antislop-floating-menu button.is-danger {
+  color: var(--baku-x-danger);
+}
+
 .antislop-floating-menu button:active:not(:disabled) {
   transform: translateY(1px);
 }
@@ -594,10 +587,14 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
   transition: background-color var(--antislop-dur-micro) var(--antislop-ease-out), transform var(--antislop-dur-micro) var(--antislop-ease-out);
 }
 
+.antislop-toast-btn.is-danger {
+  color: var(--baku-x-danger);
+}
+
 .antislop-toast-btn.is-primary {
-  border-color: rgba(94, 194, 178, 0.7);
+  border-color: transparent;
   background: rgba(94, 194, 178, 0.14);
-  color: #7ee3d3;
+  color: var(--baku-toast-action);
 }
 
 .antislop-toast-btn:hover:not(:disabled) {
