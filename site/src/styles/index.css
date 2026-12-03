@@ -1,0 +1,136 @@
+@import 'tailwindcss';
+
+/*
+ * 浅霁青页面底、霁青色带与深色色带交替分区，全页不画装饰线或卡片框；
+ * 所有颜色与字体变量（含 X 网页端 Dim 复刻色值）统一定义在此。
+ */
+@theme {
+  /* 页面 */
+  --color-page: #e9f6f2;
+  --color-ink: #0f2e29;
+  --color-ink-2: #23433d;
+  --color-muted: #4a6660;
+  /* 霁青色带：上面用深色字 */
+  --color-field: #5ec2b2;
+  --color-field-muted: #1a4740;
+  /* 深色色带 */
+  --color-night: #0f1716;
+  --color-night-ink: #e9f6f2;
+  --color-night-muted: #9db3ae;
+  /* 胶囊按钮 */
+  --color-pill: #fbfefd;
+
+  /* X 网页端 Dim 主题，和扩展注入的样式（content.css） */
+  --color-x-bg: #15202b;
+  --color-x-ink: #e7e9ea;
+  --color-x-dim: #8b98a5;
+  --color-x-line: #38444d;
+  --color-x-hover: #1e2732;
+  --color-x-blue: #1d9bf0;
+  --color-x-chip: #eff3f4;
+  --color-x-chip-ink: #0f1419;
+  --color-x-toast: #0f1419;
+  --color-x-toast-ink: #f7f9f9;
+  --color-x-mint: #5ec2b2;
+  --color-x-mint-ink: #7ee3d3;
+  --color-x-pill-ink: #9aa7b3;
+  --color-x-me: #3d4a55;
+  --color-glow: #53e5ce;
+  --color-av-zhan: #0f766e;
+  --color-av-alex: #94a3b8;
+  --color-av-mindset: #a78bfa;
+  --color-av-ganhuo: #f59e0b;
+  --color-av-fuye: #ef4444;
+  --color-av-drop: #6366f1;
+  --color-av-mia: #db2777;
+  --color-av-sarah: #64748b;
+  --color-av-zhou: #57534e;
+
+  --font-sans: 'Figtree Variable', 'Figtree', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-x: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-field);
+  color: var(--color-ink);
+}
+
+h1,
+h2,
+h3 {
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+/* 键盘焦点：深色内圈 + 浅色外圈，在三种底色上都看得见，立刻出现 */
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--color-pill);
+}
+
+/* 一击吞帖：扩展里的 6 帧吞噬精灵条（768×128），这里按 48px 一帧播 */
+@keyframes baku-eat {
+  0% { background-position: 0 0; }
+  16.66% { background-position: -48px 0; }
+  33.33% { background-position: -96px 0; }
+  50% { background-position: -144px 0; }
+  66.66% { background-position: -192px 0; }
+  83.33%, 100% { background-position: -240px 0; }
+}
+.baku-eat {
+  width: 48px;
+  height: 48px;
+  background-size: 288px 48px;
+  background-repeat: no-repeat;
+  animation: baku-eat 560ms steps(1, end) forwards;
+}
+
+/* 星光被吸进长吻，参数照扩展 content.css 的 antislop-sparkle-suck */
+@keyframes sparkle-suck {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6) rotate(0deg); }
+  25% { opacity: 0.95; transform: translate(10px, -3px) scale(1) rotate(25deg); }
+  100% { opacity: 0; transform: translate(60px, 4px) scale(0.15) rotate(90deg); }
+}
+.sparkle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--color-x-mint);
+  clip-path: polygon(50% 0%, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0% 50%, 37% 37%);
+  opacity: 0;
+  animation: sparkle-suck 380ms ease-out forwards;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.toast-in {
+  animation: toast-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .baku-eat { animation: none; background-position: -240px 0; }
+  .sparkle { animation: none; }
+  .toast-in { animation: none; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}

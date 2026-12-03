@@ -4,7 +4,7 @@
 
 ## Official Links
 
-- [Product Homepage](https://baku.kuhung.me/): Overview, screenshots, five-stage companion, privacy architecture, and installation guide.
+- [Product Homepage](https://baku.kuhung.me/): Overview, interactive X thread demo, five-stage companion, privacy architecture, and installation guide.
 - [Chrome Web Store](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad): One-click Chrome extension installation (supports zh_CN and zh_TW).
 - [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje): One-click Microsoft Edge extension installation (supports zh_CN and zh_TW).
 - [GitHub Repository (MIT)](https://github.com/kuhung/baku-for-x): Full extension and Cloudflare Worker source code.
