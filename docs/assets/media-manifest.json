@@ -114,6 +114,20 @@
       "sha256": "a580356cff9ff04148da57aefc87e3f40fe2bfe566f6ae946cb8d96b4e736596"
     },
     {
+      "name": "baku-store-marquee-1400x560",
+      "width": 1400,
+      "height": 560,
+      "html": "dist/media/baku-store-marquee-1400x560.html",
+      "destinations": [
+        "docs/assets/baku-store-marquee-1400x560.png"
+      ],
+      "renderedSize": [
+        1400,
+        560
+      ],
+      "sha256": "f9e085c45d767da42b2167098a7c0721519b7fec339a84231f6cab1adc038700"
+    },
+    {
       "name": "baku-store-tile-440x280",
       "width": 440,
       "height": 280,

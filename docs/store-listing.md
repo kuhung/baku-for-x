@@ -130,4 +130,4 @@ Baku for X Slop（靜貘）是一款開源 Chrome 擴充功能，用於在 X (Tw
 | 截图 4 | `1280 × 800` | `docs/assets/store/04-dashboard-audit.png` | 完整管理台最近拦截检索、单条放行与黑白名单 |
 | 截图 5 | `1280 × 800` | `docs/assets/store/05-privacy-and-modes.png` | 共享服务、纯本机模式与自有密钥设置 |
 | 小宣传瓷砖 | `440 × 280` | `docs/assets/baku-store-tile-440x280.png` | 商店列表展示瓷砖 |
-| 大宣传横幅（可选） | `1280 × 800` | `docs/assets/baku-store-promo-1280x800.png` | 商店 Marquee 宣传大图 |
+| 大宣传横幅（可选） | `1400 × 560` | `docs/assets/baku-store-marquee-1400x560.png` | Chrome 商店 Marquee 宣传大图 |
