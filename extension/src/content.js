@@ -498,6 +498,7 @@
           'button',
           {
             type: 'button',
+            className: opt.danger ? 'is-danger' : '',
             attrs: { role: 'menuitem' },
             onClick: async (e) => {
               e.preventDefault();
@@ -592,7 +593,7 @@
             validActions.map((act) =>
               el('button', {
                 type: 'button',
-                className: act.primary ? 'antislop-toast-btn is-primary' : 'antislop-toast-btn',
+                className: `antislop-toast-btn${act.undo ? ' is-primary' : ''}${act.danger ? ' is-danger' : ''}`,
                 text: act.label,
                 onClick: (e) => {
                   e.preventDefault();
@@ -679,6 +680,7 @@
     showToast(`已信任 @${normTarget}`, [
       {
         label: '撤销',
+        undo: true,
         onClick: async () => {
           const res = await actionPromise;
           await sendMessage({
@@ -733,6 +735,7 @@
     showToast('已放行此条推文', [
       {
         label: '撤销',
+        undo: true,
         onClick: async () => {
           const res = await actionPromise;
           await sendMessage({
@@ -797,7 +800,7 @@
     if (primary) {
       toastActions.push({
         label: `拉黑 @${primary}`,
-        primary: true,
+        danger: true,
         onClick: () => {
           cancelEatingAnimation(articleEl);
           blockAccountFromItem(primary, latest);
@@ -806,6 +809,7 @@
     }
     toastActions.push({
       label: '撤销',
+      undo: true,
       onClick: () => {
         cancelEatingAnimation(articleEl);
         triggerUnblockTweet(articleEl, latest);
@@ -961,7 +965,8 @@
     updateHiddenStreakIndicators();
     showToast(
       `已拉黑 @${normTarget}`,
-      [{ label: '撤销', onClick: () => triggerUnblockAccount(normTarget, curItem?.tweetId || null) }],
+      [{ label: '撤销',
+        undo: true, onClick: () => triggerUnblockAccount(normTarget, curItem?.tweetId || null) }],
       { mascot: true }
     );
 
@@ -1350,15 +1355,16 @@
     if (primary) {
       opts.push({
         label: `拉黑 @${primary}`,
+        danger: true,
         sub: '隐藏该账号的全部推文与回复',
         onClick: () => blockAccountFromItem(primary, getLatestItem()),
       });
     }
     if (retweeter && retweeter !== primary) {
-      opts.push({ label: `拉黑转帖 @${retweeter}`, onClick: () => blockAccountFromItem(retweeter, getLatestItem()) });
+      opts.push({ danger: true, label: `拉黑转帖 @${retweeter}`, onClick: () => blockAccountFromItem(retweeter, getLatestItem()) });
     }
     if (quoted && quoted !== primary && quoted !== retweeter) {
-      opts.push({ label: `拉黑引用 @${quoted}`, onClick: () => blockAccountFromItem(quoted, getLatestItem()) });
+      opts.push({ danger: true, label: `拉黑引用 @${quoted}`, onClick: () => blockAccountFromItem(quoted, getLatestItem()) });
     }
     openFloatingMenu(anchorBtn, opts, `report_${cur.tweetId || primary}`);
   }

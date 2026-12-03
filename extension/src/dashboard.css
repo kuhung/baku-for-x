@@ -1,5 +1,5 @@
-/* Baku (静貘) · shape: app screen · genre: quiet-minimal · theme: Ink, Washi & Celadon
- * nav: top bar · signature: audit ledger and list controls on washi paper · states: loading, empty, error, disabled */
+/* Baku (静貘) · shape: app screen · genre: quiet-minimal · theme: Celadon & Ink
+ * nav: top bar · signature: audit ledger and list controls on celadon surfaces · states: loading, empty, error, disabled */
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -33,7 +33,7 @@ body {
 a {
   color: var(--color-ink);
   text-decoration: underline;
-  text-decoration-color: var(--color-rule-2);
+  text-decoration-color: currentColor;
   text-underline-offset: 3px;
 }
 
@@ -162,7 +162,7 @@ select:disabled {
 }
 
 .status-pill:hover {
-  background: var(--color-paper-2);
+  background: var(--color-hover);
   color: var(--color-ink);
 }
 
@@ -171,21 +171,21 @@ select:disabled {
 }
 
 .status-pill.is-ok::before {
-  background: var(--color-paid);
+  background: var(--color-ok);
 }
 
 .status-pill.is-err {
-  color: var(--color-error);
-  background: var(--color-error-soft);
+  color: var(--color-warn);
+  background: var(--color-warn-soft);
 }
 
 .status-pill.is-err::before {
-  background: var(--color-error);
+  background: var(--color-warn);
 }
 
 .status-pill.is-err:hover {
-  background: var(--color-error-soft);
-  color: var(--color-error);
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
 }
 
 .status-pill.is-muted {
@@ -226,7 +226,7 @@ select:disabled {
 }
 
 .nav-btn.active {
-  background: var(--color-cotton);
+  background: var(--color-paper-active);
   border-color: var(--color-rule);
   box-shadow: 0 1px 2px oklch(0% 0 0 / 0.05);
   color: var(--color-ink);
@@ -309,7 +309,7 @@ select:disabled {
 .btn {
   cursor: pointer;
   border: 1px solid var(--color-rule-2);
-  background: transparent;
+  background: var(--color-paper-2);
   color: var(--color-ink);
   border-radius: var(--radius-input);
   padding: var(--space-xs) var(--space-sm);
@@ -322,14 +322,20 @@ select:disabled {
 
 .btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: var(--color-ink);
+  background: var(--color-hover);
+  border-color: transparent;
 }
 
 .btn-primary {
-  border-color: var(--color-board);
+  border-color: transparent;
   background: var(--color-board);
   color: var(--color-board-type);
   font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-board);
+  opacity: 0.9;
 }
 
 .btn-sm {
@@ -339,7 +345,8 @@ select:disabled {
 }
 
 .btn-danger:hover:not(:disabled) {
-  border-color: var(--color-error);
+  border-color: transparent;
+  background: var(--color-error-soft);
   color: var(--color-error);
 }
 
@@ -393,7 +400,7 @@ select:disabled {
 
 .switch input:checked + .slider {
   background: var(--color-board);
-  border-color: var(--color-board);
+  border-color: transparent;
 }
 
 .switch input:checked + .slider::before {
@@ -426,10 +433,10 @@ select {
   min-height: 36px;
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-input);
-  border: 1px solid var(--color-muted);
+  border: 1px solid transparent;
   outline: 2px solid transparent;
   outline-offset: -2px;
-  background: var(--color-cotton);
+  background: var(--color-paper-2);
   color: var(--color-ink);
   font-size: 13px;
 }
@@ -502,12 +509,14 @@ select:focus-visible {
 }
 
 .tag.ok {
-  border-color: var(--color-paid);
+  border-color: transparent;
+  background: var(--color-paid-soft);
   color: var(--color-paid);
 }
 
 .tag.err {
-  border-color: var(--color-error);
+  border-color: transparent;
+  background: var(--color-error-soft);
   color: var(--color-error);
 }
 
@@ -863,7 +872,7 @@ select:focus-visible {
 
 .toast-undo-btn {
   cursor: pointer;
-  border: 1px solid currentColor;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--color-board-type);
   border-radius: var(--radius-input);
@@ -899,7 +908,7 @@ select:focus-visible {
 }
 
 .toast-close-btn:hover:not(:disabled) {
-  border-color: currentColor;
+  background: rgb(128 128 128 / 0.14);
 }
 
 @media (max-width: 860px) {

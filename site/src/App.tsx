@@ -2,10 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import ThreadDemo from './components/ThreadDemo'
 import { ASSET, FAQ, LINKS, PRIVACY_FACTS, STAGES, VERSION } from './shared/content'
-import { type Browser, detectBrowser, H2, InlineBaku, InstallButton, OtherBrowserLink, Swap, TextLink } from './shared/ui'
-
-/** 五阶段立绘按阶段逐个放大，排成「长大」的一排 */
-const STAGE_SCALE = ['w-[52%]', 'w-[62%]', 'w-[74%]', 'w-[86%]', 'w-full']
+import { type Browser, detectBrowser, H2, InstallButton, OtherBrowserLink, Swap, TextLink } from './shared/ui'
 
 type CopyState = 'idle' | 'done' | 'fallback'
 
@@ -101,11 +98,10 @@ export default function App() {
       </header>
 
       <main id="top">
-        {/* 首屏：大标题嵌静貘立绘 + 主安装入口 */}
+        {/* 首屏：大标题 + 主安装入口 */}
         <section className="mx-auto max-w-[1240px] px-4 pt-14 pb-16 text-center md:px-8 md:pt-20 md:pb-24">
           <h1 className="text-[44px] leading-[1.04] font-semibold tracking-[-0.03em] md:text-[88px]">
             吞掉
-            <InlineBaku src={ASSET.stage(3)} />
             水帖，
             <br />
             评论区只留真话。
@@ -155,35 +151,34 @@ export default function App() {
           </div>
         </section>
 
-        {/* 五阶段：一排立绘越来越大，底边对齐 */}
+        {/* 直接展示插件源码渲染的弹窗与管理台，使用演示数据。 */}
         <section id="stages" className="mx-auto hidden max-w-[1240px] px-8 pt-32 pb-36 md:block">
-          <div className="text-center">
-            <H2>吞得越多，它长得越大。</H2>
-            <p className="mx-auto mt-5 max-w-[30em] text-[18px] leading-relaxed text-muted">
-              扩展弹窗里的静貘按你累计吞掉的条数长大，只升不降。
-            </p>
+          <div className="grid grid-cols-[360px_minmax(0,1fr)] items-start gap-20">
+            <figure>
+              <img src={ASSET.popup} alt="静貘深色弹窗：拦截统计、最近记录、放行与信任按钮" width={360} height={557} loading="lazy" className="w-full rounded-xl" />
+              <figcaption className="mt-3 text-[13px] text-muted">实际插件界面 · 演示数据</figcaption>
+            </figure>
+            <div className="pt-4">
+              <H2>每次拦截，<br />都能回头核对。</H2>
+              <p className="mt-6 max-w-[30em] text-[18px] leading-relaxed text-muted">
+                点开弹窗，查看本页和累计拦截。最近记录可以直接放行单条，或信任整个账号。
+              </p>
+              <p className="mt-8 text-[16px] font-semibold">五阶段进度仍然保留</p>
+              <ol className="mt-4 flex flex-wrap gap-x-6 gap-y-4">
+                {STAGES.map((s) => (
+                  <li key={s.n}>
+                    <p className="text-[18px] font-semibold">{s.name}</p>
+                    <p className="mt-1 text-[14px] text-muted tabular-nums">{s.min} 条起</p>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-5 text-[15px] text-muted">统一使用简洁貘标识，按本机累计拦截数更新阶段与进度。</p>
+            </div>
           </div>
-          <ol className="mt-20 grid grid-cols-5 gap-8">
-            {STAGES.map((s, i) => (
-              <li key={s.n} className="flex flex-col items-center text-center">
-                <div className="flex aspect-square w-full items-end justify-center">
-                  <img src={ASSET.stage(s.n)} alt={s.name} width={512} height={512} loading="lazy" className={STAGE_SCALE[i]} />
-                </div>
-                <p className="mt-8 text-[24px] font-semibold">{s.name}</p>
-                <p className="mt-1 text-[15px] text-muted tabular-nums">
-                  {s.en}，{s.min} 条起
-                </p>
-                <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
-                  {s.tagline.split('，').map((part, j, all) => (
-                    <span key={j} className="block">
-                      {part}
-                      {j < all.length - 1 ? '，' : ''}
-                    </span>
-                  ))}
-                </p>
-              </li>
-            ))}
-          </ol>
+          <figure className="mt-20">
+            <img src={ASSET.dashboard} alt="静貘深色管理台：检索拦截记录、放行推文、信任与拉黑账号" width={1200} height={691} loading="lazy" className="w-full rounded-xl" />
+            <figcaption className="mt-3 text-[13px] text-muted">管理台实际界面 · 演示数据</figcaption>
+          </figure>
         </section>
 
         {/* 隐私：深色色带，大标题 + 四条结论 */}
@@ -244,7 +239,6 @@ export default function App() {
         <div className="mx-auto hidden max-w-[1240px] flex-col items-center px-8 pt-28 pb-24 text-center md:flex">
           <h2 className="text-[64px] leading-[1.1] font-semibold tracking-[-0.03em]">
             装上
-            <InlineBaku src={ASSET.stage(3)} />
             静貘，
             <br />
             评论区就安静了。

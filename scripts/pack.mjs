@@ -105,7 +105,7 @@ const requiredEntries = [
   'manifest.json',
   '_locales/zh_CN/messages.json',
   '_locales/zh_TW/messages.json',
-  'assets/stages/baku-stage-1.webp',
+  'icons/icon128.png',
 ];
 for (const entry of requiredEntries) {
   if (!listing.includes(entry)) {

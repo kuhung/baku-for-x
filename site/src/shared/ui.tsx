@@ -123,20 +123,6 @@ export function TextLink({
   )
 }
 
-/** 静貘立绘嵌在标题里，高度跟随字号。 */
-export function InlineBaku({ src }: { src: string }) {
-  return (
-    <img
-      src={src}
-      alt=""
-      aria-hidden
-      width={512}
-      height={512}
-      className="mx-[0.06em] inline-block h-[1.1em] w-auto align-[-0.2em]"
-    />
-  )
-}
-
 export function H2({ children }: { children: React.ReactNode }) {
   return <h2 className="text-[34px] leading-[1.12] font-semibold tracking-[-0.02em] md:text-[52px]">{children}</h2>
 }

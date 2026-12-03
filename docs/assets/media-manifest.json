@@ -1,0 +1,246 @@
+{
+  "version": "0.2.4",
+  "fixture": "Deterministic demonstration data; no live user data or network calls.",
+  "sourceHashes": {
+    "tokens.css": "57494fb0692b6abd05dc94f28a804de0b91dc9faeac0eff00dfdc744937c03c5",
+    "popup.html": "30feaf82b057c92c53f96cf9d2d2d2584eb31e89223149e8abfd84bfd7af45b2",
+    "popup.css": "e6cc1e8a66fdface318cdc9a7661e6509463fe3a6b429187ac58e903c852adc7",
+    "popup.js": "fd37a42d031bb010bbc95a2661838a6f37491e64a73ca4e04872d6deaecef912",
+    "dashboard.html": "0c69f1ec852c1e5a997024a4a7ea4e11d48a3ebc3b4bc0cc7a2e7e1cca265137",
+    "dashboard.css": "6f2c9823ba13fff4af3cf127aea6827ed2e4972a57e2d152cbd20dbe4465bfdd",
+    "dashboard.js": "77684b5731a3395c833a7f180e22abe28e249c0c0f0f15ceec82979b483f4390",
+    "shared.js": "69428d75edc974e3987bfa3aefe13c23ca74652cf747d07b6cddfd60dc530a02",
+    "content.js": "26b677f9fb6b3cc1d02a6610e8e0a1797a0f22f226a8c99e35ed08eef960cf2b",
+    "content.css": "d5a48476b04edd3d9a5642384f3ffa3dddfa865e6af35060efafe406a2d7974b"
+  },
+  "assets": [
+    {
+      "name": "01-x-before-after",
+      "width": 1280,
+      "height": 800,
+      "html": "dist/media/01-x-before-after.html",
+      "destinations": [
+        "docs/assets/store/01-x-before-after.png"
+      ],
+      "renderedSize": [
+        1280,
+        800
+      ],
+      "sha256": "94f4ae68d5d96ad55366dee5f78a1ed966b2053a9bc8a74ac49f8e0afa0fed15"
+    },
+    {
+      "name": "02-one-click-eat-and-mask",
+      "width": 1280,
+      "height": 800,
+      "html": "dist/media/02-one-click-eat-and-mask.html",
+      "destinations": [
+        "docs/assets/store/02-one-click-eat-and-mask.png"
+      ],
+      "renderedSize": [
+        1280,
+        800
+      ],
+      "sha256": "50ea6b88b67b7672ef85268080c0a0b84ffc4a98da71b26b254006d420f3ca90"
+    },
+    {
+      "name": "03-popup-and-stages",
+      "width": 1280,
+      "height": 800,
+      "html": "dist/media/03-popup-and-stages.html",
+      "destinations": [
+        "docs/assets/store/03-popup-and-stages.png"
+      ],
+      "renderedSize": [
+        1280,
+        800
+      ],
+      "sha256": "47ed363dc932e2ef5243322b91bcf79f697d2dffb6cf1a57321518081f34dab5"
+    },
+    {
+      "name": "04-dashboard-audit",
+      "width": 1280,
+      "height": 800,
+      "html": "dist/media/04-dashboard-audit.html",
+      "destinations": [
+        "docs/assets/store/04-dashboard-audit.png"
+      ],
+      "renderedSize": [
+        1280,
+        800
+      ],
+      "sha256": "23a9248f7b33ef912a54293c8c680271004a0d0258d21b18cc2270944c388f3e"
+    },
+    {
+      "name": "05-privacy-and-modes",
+      "width": 1280,
+      "height": 800,
+      "html": "dist/media/05-privacy-and-modes.html",
+      "destinations": [
+        "docs/assets/store/05-privacy-and-modes.png"
+      ],
+      "renderedSize": [
+        1280,
+        800
+      ],
+      "sha256": "0a680b6345baef20bce1031d92811942dc1782194d5c9e3d3e274bd62047e4b1"
+    },
+    {
+      "name": "baku-hero-banner",
+      "width": 1600,
+      "height": 900,
+      "html": "dist/media/baku-hero-banner.html",
+      "destinations": [
+        "docs/assets/baku-hero-banner.png",
+        "site/public/assets/baku-hero-banner-v024.png"
+      ],
+      "renderedSize": [
+        1600,
+        900
+      ],
+      "sha256": "025a83fa5cb46850d0b0a888d403a2c66c08fe36e9ec8941cfd82f0abda44f8b"
+    },
+    {
+      "name": "baku-store-promo-1280x800",
+      "width": 1280,
+      "height": 800,
+      "html": "dist/media/baku-store-promo-1280x800.html",
+      "destinations": [
+        "docs/assets/baku-store-promo-1280x800.png"
+      ],
+      "renderedSize": [
+        1280,
+        800
+      ],
+      "sha256": "a580356cff9ff04148da57aefc87e3f40fe2bfe566f6ae946cb8d96b4e736596"
+    },
+    {
+      "name": "baku-store-tile-440x280",
+      "width": 440,
+      "height": 280,
+      "html": "dist/media/baku-store-tile-440x280.html",
+      "destinations": [
+        "docs/assets/baku-store-tile-440x280.png"
+      ],
+      "renderedSize": [
+        440,
+        280
+      ],
+      "sha256": "5675c3d15c73dbe72a715f0fd87adc03db3a8982a955b5867e2e91d6dcb95eb1"
+    },
+    {
+      "name": "popup-dark",
+      "width": 360,
+      "height": 540,
+      "html": "dist/media/popup-dark.html",
+      "destinations": [
+        "site/public/assets/popup-dark-v024.png",
+        "docs/assets/screens/popup-dark.png"
+      ],
+      "renderedSize": [
+        360,
+        557
+      ],
+      "sha256": "c7e94d5a751cf7ac4ea19967f06165390c9e19912b3f8e122e7f60665b8b0f32"
+    },
+    {
+      "name": "dashboard-dark",
+      "width": 1200,
+      "height": 640,
+      "html": "dist/media/dashboard-dark.html",
+      "destinations": [
+        "site/public/assets/dashboard-dark-v024.png",
+        "docs/assets/screens/dashboard-dark.png"
+      ],
+      "renderedSize": [
+        1200,
+        691
+      ],
+      "sha256": "2445db9059962b196b2ec4c4b42a8ba7848b208944a93ed91df90ed690aa42bf"
+    },
+    {
+      "name": "cloud-dark",
+      "width": 1200,
+      "height": 1100,
+      "html": "dist/media/cloud-dark.html",
+      "destinations": [
+        "docs/assets/screens/cloud-dark.png"
+      ],
+      "renderedSize": [
+        1200,
+        1306
+      ],
+      "sha256": "76e22a4b80e1c12f6275126a4e3b82fe024bf13c8d9e3ddb363ae644bb396765"
+    },
+    {
+      "name": "stage-1",
+      "width": 360,
+      "height": 540,
+      "html": "dist/media/stage-1.html",
+      "destinations": [
+        "docs/assets/screens/stage-1.png"
+      ],
+      "renderedSize": [
+        360,
+        557
+      ],
+      "sha256": "44c051ec4b8e51a49ebf338a0a236555a8ce370064bce7a57e97d0cfd3d5478a"
+    },
+    {
+      "name": "stage-2",
+      "width": 360,
+      "height": 540,
+      "html": "dist/media/stage-2.html",
+      "destinations": [
+        "docs/assets/screens/stage-2.png"
+      ],
+      "renderedSize": [
+        360,
+        557
+      ],
+      "sha256": "3696dcd0de52e663136d234dbbfe2ad70160c54fd7fcd62297d91274cee98565"
+    },
+    {
+      "name": "stage-3",
+      "width": 360,
+      "height": 540,
+      "html": "dist/media/stage-3.html",
+      "destinations": [
+        "docs/assets/screens/stage-3.png"
+      ],
+      "renderedSize": [
+        360,
+        557
+      ],
+      "sha256": "06d1059b2659d9ee983cf68a9e021d5387a0452dbe439f64553d0102fd303d6e"
+    },
+    {
+      "name": "stage-4",
+      "width": 360,
+      "height": 540,
+      "html": "dist/media/stage-4.html",
+      "destinations": [
+        "docs/assets/screens/stage-4.png"
+      ],
+      "renderedSize": [
+        360,
+        557
+      ],
+      "sha256": "66d8b62853652640dcf5989cd75ef713319c6f073b0590e76bda866afd22456e"
+    },
+    {
+      "name": "stage-5",
+      "width": 360,
+      "height": 540,
+      "html": "dist/media/stage-5.html",
+      "destinations": [
+        "docs/assets/screens/stage-5.png"
+      ],
+      "renderedSize": [
+        360,
+        557
+      ],
+      "sha256": "b1e48077b1568bf8c8786300b65b26ee2521de761f294a8b6e5a7b4f156896b2"
+    }
+  ],
+  "renderer": "T3 html_preview, dark appearance; shipping extension HTML/CSS/JS in isolated frames"
+}

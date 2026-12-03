@@ -924,7 +924,7 @@
       name: '幼貘',
       enName: 'Fawn',
       minCount: 0,
-      asset: 'assets/stages/baku-stage-1.webp',
+      asset: 'icons/icon128.png',
       tagline: '刚醒来，正学着认出第一批水帖',
       petLines: [
         '幼貘晃了晃白边小耳',
@@ -938,7 +938,7 @@
       name: '寻貘',
       enName: 'Scout',
       minCount: 10,
-      asset: 'assets/stages/baku-stage-2.webp',
+      asset: 'icons/icon128.png',
       tagline: '褪去幼斑，顺着评论区寻味清帖',
       petLines: [
         '寻貘伸长鼻子嗅了嗅时间线',
@@ -952,7 +952,7 @@
       name: '静貘',
       enName: 'Baku',
       minCount: 100,
-      asset: 'assets/stages/baku-stage-3.webp',
+      asset: 'icons/icon128.png',
       tagline: '黑白成体，静默守候你的时间线',
       petLines: [
         '静貘闭目点点头，一切照常清净',
@@ -966,7 +966,7 @@
       name: '禅貘',
       enName: 'Sage',
       minCount: 500,
-      asset: 'assets/stages/baku-stage-4.webp',
+      asset: 'icons/icon128.png',
       tagline: '吞帖数百，云气渐生，宠辱不惊',
       petLines: [
         '禅貘吐出一缕霁青清风',
@@ -980,7 +980,7 @@
       name: '栖星',
       enName: 'Astral',
       minCount: 2500,
-      asset: 'assets/stages/baku-stage-5.webp',
+      asset: 'icons/icon128.png',
       tagline: '踏云栖星，万帖过眼，只留真话',
       petLines: [
         '栖星微微颔首，时间线已如静水',

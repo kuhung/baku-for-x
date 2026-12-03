@@ -36,7 +36,7 @@ git clone https://github.com/kuhung/baku-for-x.git
 
 - **无痕隐藏与计数**：默认直接隐藏命中的 Slop，只在工具栏图标左上角显示无框数字（连续隐藏 5 条及以上回复时会在原地留一行可临时展开的折叠提示）；也可在管理台切换为毛玻璃遮罩、原生右下角标或纯静默图标。
 - **手动屏蔽与拉黑**：在推文操作栏单击静貘小图标即可收起单条水帖，底部提示条提供「拉黑 `@账号`」与「撤销」；右键图标或按住 Shift 点击可展开完整操作菜单（屏蔽单条、拉黑作者、拉黑转帖或引用账号）。
-- **五阶段图标**：弹窗里的静貘会按本机累计拦截条数从「幼貘」依次解锁到「栖星」（`0 / 10 / 100 / 500 / 2,500` 五阶段，阶段只升不降），并在管理台顶栏同步显示当前阶段。
+- **五阶段进度**：弹窗默认使用深色，简洁貘标识旁的阶段与进度按本机累计拦截条数从「幼貘」依次解锁到「栖星」（`0 / 10 / 100 / 500 / 2,500` 五阶段，阶段只升不降），并在管理台顶栏同步显示当前阶段。
 - **随时纠错**：遇到误拦时，可在弹窗「最近拦截」、管理台或遮罩条操作：点击「放行」（管理台为「放行此条」）只恢复当前推文，点击「信任账号」（管理台为「信任 `@账号`」）会恢复该账号全部内容并写入本机白名单。
 - **管理台**：点弹窗里的「打开管理台」可以搜索最近拦截记录、导入导出黑白名单 JSON（`baku-lists-*.json`）、调整实时判帖扫描范围（仅评论区与引用 / 全部时间线与评论区），或填入自有接口密钥在浏览器端直连判别（BYOK）。
 
@@ -98,7 +98,7 @@ npm run logs                 # 查看线上最近判别审计日志与灰区分�
 
 - 视觉规范与明暗双色系统：[`docs/brand-guidelines.md`](docs/brand-guidelines.md)
 - 商店发布文案（简繁中文）：[`docs/store-listing.md`](docs/store-listing.md)
-- 五阶段演化设定图：[`docs/assets/baku-stages-sheet.png`](docs/assets/baku-stages-sheet.png)（单阶原稿位于 [`docs/assets/stages/`](docs/assets/stages)）
+- 源码渲染的真实界面截图：[`docs/assets/screens/`](docs/assets/screens/)（使用演示数据）
 - 图标与商店素材：[`docs/assets/baku-icon.png`](docs/assets/baku-icon.png)、[`docs/assets/baku-store-promo-1280x800.png`](docs/assets/baku-store-promo-1280x800.png)、[`docs/assets/baku-store-tile-440x280.png`](docs/assets/baku-store-tile-440x280.png)、[`docs/assets/store/`](docs/assets/store)
 
 ---
