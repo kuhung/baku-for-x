@@ -1,57 +1,157 @@
+<div align="center">
+
 # Baku for X Slop (静貘 · Baku)
 
-![Baku for X Slop Banner](docs/assets/baku-hero-banner.png)
+**Silently hide AI template replies, copy-paste engagement bait, and promotional spam across X (Twitter) replies and timelines — zero-config out of the box, open-source under MIT.**
 
-**Quietly clear X slop and keep the real conversation.** Baku (`Baku for X Slop` / 静貘) is an open-source Chrome and Microsoft Edge extension for `x.com` and `twitter.com` that hides AI-generated template replies, copy-paste engagement bait, and promotional spam across reply sections and timelines.
+[中文](README.md) | [English](README_EN.md)
 
-Named after the mythological dream-eating Baku (and a Chinese homophone for "silent"), the extension hides matched posts silently by default and updates an unobtrusive counter badge with a subtle nose-star cue on the toolbar icon. Everyday classification evaluates individual posts (`TWEET` scope) first, and only escalates an account to the shared blocklist after repeated hits or multi-user review.
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad)
+[![Microsoft Edge](https://img.shields.io/badge/Edge%20Add--ons-Install-0078D7?logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje)
+[![Website: baku.kuhung.me](https://img.shields.io/badge/Website-baku.kuhung.me-10b981)](https://baku.kuhung.me/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **UI Language Note**: The current extension popup, dashboard, and Chrome Web Store listing interface are provided in Simplified Chinese (`zh_CN`) and Traditional Chinese (`zh_TW`). For full Chinese documentation, see [README.md](README.md).
+</div>
+
+<p align="center">
+  <img src="docs/assets/store/01-x-before-after.png" width="720" alt="Before and after comparison of Baku for X Slop filtering X replies" />
+</p>
+
+<p align="center">
+  <sub>Rendered directly from extension source with demo data: matched slop replies are hidden silently by default, updating only the borderless counter and nose-star cue on the toolbar icon.</sub>
+</p>
+
+> **UI Language Note**: The extension popup, dashboard, and store UI currently ship in Simplified Chinese (`zh_CN`) and Traditional Chinese (`zh_TW`).
 
 ---
 
-## Install
-
-### Chrome Web Store
-
-Install directly from the Chrome Web Store: **[Baku for X Slop](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad)**
-
-### Microsoft Edge Add-ons
-
-Install directly from Microsoft Edge Add-ons: **[Baku for X Slop](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje)**
+## Quick Install
 
 After installing, open `https://x.com` to start filtering automatically with the default shared flywheel service (no account registration required).
 
-### Load Unpacked from Source
+| Platform / Method | Details | Link |
+|---|---|---|
+| **Chrome Web Store (Recommended)** | One-click install with default shared blacklist sync and real-time classification | [**Install on Chrome →**](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad) |
+| **Microsoft Edge Add-ons (Recommended)** | One-click install for Edge / Chromium desktop browsers | [**Install on Edge →**](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje) |
+| **Official Site & Interactive Demo** | Product walkthrough, five-stage progression, and FAQ | [**Visit baku.kuhung.me →**](https://baku.kuhung.me/) |
+| **Load Unpacked from Source** | Clone the repo and load `extension/` via `chrome://extensions/` | [Jump to instructions](#load-unpacked-from-source) |
 
-```bash
-git clone https://github.com/kuhung/baku-for-x.git
-```
+---
 
-1. Open `chrome://extensions/` in Chrome and enable **Developer mode**.
-2. Click **Load unpacked** and select the `extension` directory in this repository.
-3. Open `https://x.com`.
+## Deployment Modes & Privacy at a Glance
+
+You can switch modes anytime in the dashboard under **Cloud & Model** (`云端与模型`). Everyday classification evaluates individual posts (`TWEET` scope) first, and only escalates an account to the shared blocklist after repeated hits or multi-user review.
+
+| Dimension | Shared Flywheel (Default) | Local-Only Mode | BYOK / Self-Hosted Worker |
+|---|---|---|---|
+| **Setup** | Zero-config out of the box | Disable shared flywheel in dashboard | Enter your own API key or Worker URL in dashboard |
+| **Filtering** | Local lists + shared cloud blacklist + real-time AI classification | Local block/allow lists + manual one-click hide | Local lists + your own model key or private Worker |
+| **Default Scan Scope** | Replies & quote posts only (toggleable to all timeline) | Local list matches & manual actions only | Replies & quote posts only (toggleable to all timeline) |
+| **Data & Privacy** | Sends only unseen post summaries within active scan scope; IP rate-limiting uses salted SHA-256 digests only | Sends zero tweets or signals externally | Sent only to your configured API endpoint or private Worker (key stays in browser) |
+| **Reversibility** | Restore via **Allow** (`放行`) or **Trust** (`信任`); silently calibrates shared lists | Instant local restore | Instant local restore |
+
+> **Local DOM display only**: Baku only hides or masks elements inside your active browser tab. Your X login session, following list, and native X mute/block lists are never touched.
 
 ---
 
 ## Key Capabilities
 
-- **Silent hide or frosted mask**: Matched posts are hidden by default (`displayMode: 'hide'`). When 5 or more consecutive replies are hidden, a compact expandable notice remains inline so you can inspect them temporarily. You can also switch to a frosted mask (`mask`) and configure toolbar badge styles (`corner`, `count`, or `none`) in the dashboard.
+- **Silent hide or frosted mask**: Matched posts are hidden by default (`displayMode: 'hide'`). When 5 or more consecutive replies are hidden, a compact expandable notice stays inline so you can inspect them temporarily. You can also switch to a frosted mask (`mask`) and configure toolbar badge styles (`corner`, `count`, or `none`) in the dashboard.
 - **One-click hide and contextual controls**: Click the Baku icon injected into any tweet action bar to hide a single post with quick **Block `@author`** and **Undo** options. Right-click or Shift-click the icon for a full menu covering single-post hiding, author blocking, and repost/quote author blocking.
 - **Single-post allowlist vs. account trust**: Choose **Allow this post** (`放行此条`) to restore a single tweet without trusting the account, or choose **Trust account** (`信任账号`) to restore all posts from that author and add them to your local whitelist.
-- **Five-stage progress**: The popup uses a dark theme and a simple Baku mark. The popup and dashboard top bar show five progress stages as your local cumulative filtered count grows (`0` / `10` / `100` / `500` / `2,500`).
-- **Searchable dashboard and JSON backup**: Search recent filtered captures by `@handle` or tweet text, review local blacklists, cloud blacklists, and local whitelists, and import or export JSON list backups.
+- **Five-stage progress and JSON backup**: The popup uses a dark theme and tracks five stages as your local cumulative filtered count grows (`0` / `10` / `100` / `500` / `2,500`). Search recent captures by `@handle` or tweet text and import/export `baku-lists-*.json` backups.
+- **Fast-path hydration and Discover-more isolation**: The content script mounts at `document_start` to hide local list hits synchronously without extra network requests, and isolates X's "Discover more" recommendation feed on post detail pages to prevent false reply-context attribution.
+
+<details>
+<summary><strong>More Screenshots (One-Click Hide, Five Stages, Dashboard Audit & Cloud Settings)</strong></summary>
+
+<p align="center">
+  <img src="docs/assets/store/02-one-click-eat-and-mask.png" width="720" alt="Manual one-click hide and frosted mask mode" />
+</p>
+<p align="center">
+  <img src="docs/assets/store/03-popup-and-stages.png" width="720" alt="Popup recent captures and five-stage progress" />
+</p>
+<p align="center">
+  <img src="docs/assets/store/04-dashboard-audit.png" width="720" alt="Dashboard search, audit, and allowlist controls" />
+</p>
+<p align="center">
+  <img src="docs/assets/store/05-privacy-and-modes.png" width="720" alt="Cloud and model settings in dashboard" />
+</p>
+
+</details>
 
 ---
 
-## Privacy and Deployment Modes
+## Load Unpacked from Source
 
-- **Local DOM display only**: Baku only adjusts how posts display inside your active browser tab. It does not modify your X login session, following list, or native X mute/block lists.
-- **Shared flywheel mode (default)**: Only tweets within your active scan scope (`replies` by default, or `all` timeline + replies) that miss your local lists are checked via `/api/v1/classify/batch` using a random local `clientId`. Explicit block/allow actions send anonymous feedback signals to `/api/v1/signal`. Rate limiting uses a salted SHA-256 IP digest and never stores raw IP addresses.
-- **Local-only and self-hosted options**: Disable the shared flywheel in the dashboard to run purely on local block/allow lists and manual hiding, configure your own direct API endpoint and key stored locally in your browser (BYOK), or deploy your own Cloudflare Worker from [`worker/`](worker/).
+```bash
+git clone https://github.com/kuhung/baku-for-x.git
+```
+
+1. Open `chrome://extensions/` in Chrome (or `edge://extensions/` in Edge) and enable **Developer mode**.
+2. Click **Load unpacked** and select the `extension` directory in this repository.
+3. Open `https://x.com`.
 
 ---
 
-## License
+## Self-Hosted Backend (Cloudflare Worker)
 
-[MIT](LICENSE)
+`worker/` shares the exact same classification core as the local Node server and runs on a free Cloudflare account:
+
+```bash
+# 1. Create a D1 database and apply the schema (copy database_id into wrangler.toml)
+npx wrangler@4 d1 create anti-slop-db
+npx wrangler@4 d1 execute anti-slop-db --remote --file=worker/schema.sql --yes
+
+# 2. Configure the AI classifier secret
+npx wrangler@4 secret put GEMINI_API_KEY
+# (Optional) Configure a custom salt for IP rate-limit digests
+npx wrangler@4 secret put IP_HASH_SALT
+
+# 3. Deploy
+npx wrangler@4 deploy
+```
+
+Paste your deployed Worker URL into the extension dashboard under **Cloud & Model**. If you repackage the extension for custom distribution, update `DEFAULT_FLYWHEEL_URL` in [`extension/src/shared.js`](extension/src/shared.js) and `host_permissions` in [`extension/manifest.json`](extension/manifest.json).
+
+---
+
+<details>
+<summary><strong>Local Development, Tests & Evaluation (Node.js >= 22.5)</strong></summary>
+
+The local Node adapter runs over built-in `node:sqlite`; see [`docs/api-spec.md`](docs/api-spec.md) for endpoint details:
+
+```bash
+cp .env.example .env
+npm start            # Listens on http://127.0.0.1:8787 by default
+```
+
+Common test and evaluation commands:
+
+```bash
+npm test                     # Run all extension and server unit tests
+npm run pack                 # Verify versions, locales, copy rules, and build dist/*.zip
+npm run eval                 # Inspect local sample distribution (or replay with API key)
+npm run eval -- --remote     # Pull remote D1 samples and stats
+npm run logs                 # Inspect recent remote decision audit logs
+```
+
+</details>
+
+<details>
+<summary><strong>Repository Structure & Documentation</strong></summary>
+
+- **Extension**: [`extension/`](extension/) (`zh_CN` and `zh_TW` locales)
+- **Backend**: [`worker/`](worker/) (Cloudflare Worker + D1), [`server/`](server/) (local Node + `node:sqlite` adapter)
+- **Website**: [`site/`](site/) (hosted at [baku.kuhung.me](https://baku.kuhung.me/))
+- **Docs & Assets**: [`docs/api-spec.md`](docs/api-spec.md) · [`docs/brand-guidelines.md`](docs/brand-guidelines.md) · [`docs/store-listing.md`](docs/store-listing.md) · [`CHANGELOG.md`](CHANGELOG.md)
+
+</details>
+
+---
+
+## More Projects & License
+
+- **Official Website & Demo**: [baku.kuhung.me](https://baku.kuhung.me/)
+- **More from the author**: [kuhung.me](https://kuhung.me/)
+- Licensed under the [MIT License](LICENSE).
