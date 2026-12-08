@@ -133,6 +133,10 @@ test('Gemini Decision 1 batch classify evaluates multiple posts in 1 request, ca
     assert.equal(logRows.results[0].slop_prob, 0.92);
     assert.ok(logRows.results[0].parent_excerpt.includes('New Gemini Decision model'));
 
+    const retained = await srv.db.prepare('SELECT text_excerpt, parent_excerpt FROM post_decisions WHERE tweet_id = ?').bind('100001').first();
+    assert.equal(retained.text_excerpt, 'Comment FREE for AI prompts!');
+    assert.equal(retained.parent_excerpt, 'New Gemini Decision model benchmarked');
+
     // Batch 2: Resending the exact same tweetIds hits post_cache with 0 AI calls
     const b2 = await (
       await fetch(`${srv.baseUrl}/api/v1/classify/batch`, {
@@ -721,6 +725,10 @@ test('FlywheelStore preserves context & original AI scores in flywheel_samples/p
     `);
     const legacyStore = new FlywheelStore(legacyDb, { statsCacheTtlMs: 0 });
     await legacyStore.ensureSchema();
+    const excerptCols = await legacyDb.prepare('PRAGMA table_info(post_decisions)').all();
+    for (const name of ['text_excerpt', 'quoted_excerpt', 'parent_excerpt']) {
+      assert.ok(excerptCols.results.some((col) => col.name === name));
+    }
     // Re-running migration should be a safe no-op
     await legacyStore._ensureColumnMigrations();
 
@@ -904,5 +912,45 @@ test('FlywheelStore preserves context & original AI scores in flywheel_samples/p
     assert.ok(capturedVerifierItems[capturedVerifierItems.length - 1].includes('Original focal post for FN'));
   } finally {
     await srv.close();
+  }
+});
+
+test('SLOP excerpts survive log rotation, appeals and capacity pruning; ALLOW stores no body', async () => {
+  const { FlywheelStore } = await import('../../worker/src/flywheelStore.js');
+  const { createSqliteD1Database } = await import('../src/d1Sqlite.js');
+  const db = createSqliteD1Database(':memory:');
+  const store = new FlywheelStore(db, { maxPostDecisions: 100, maxDecisionLogs: 50 });
+  try {
+    await store.savePostDecisions([
+      { tweetId: '900001', verdict: 'SLOP', text: `  ${'正文'.repeat(200)}  `, quotedText: '引用'.repeat(200), parentText: '父帖'.repeat(200) },
+      { tweetId: '900002', verdict: 'ALLOW', text: 'private allow', quotedText: 'quote', parentText: 'parent' },
+    ]);
+    let row = await db.prepare('SELECT * FROM post_decisions WHERE tweet_id = ?').bind('900001').first();
+    assert.equal(row.text_excerpt.length, 300);
+    assert.equal(row.quoted_excerpt.length, 300);
+    assert.equal(row.parent_excerpt.length, 200);
+    const original = row.text_excerpt;
+    row = await db.prepare('SELECT * FROM post_decisions WHERE tweet_id = ?').bind('900002').first();
+    assert.equal(row.text_excerpt, '');
+    assert.equal(row.quoted_excerpt, '');
+    assert.equal(row.parent_excerpt, '');
+    await store.savePostDecisions([{ tweetId: '900001', verdict: 'SLOP', text: 'replacement' }]);
+    await store.recordSignal({ type: 'APPEAL_TWEET', tweetId: '900001', clientId: 'reviewer' });
+    await store.savePostDecisions(Array.from({ length: 110 }, (_, i) => ({ tweetId: String(910000 + i), verdict: 'ALLOW', text: 'not retained' })));
+    await store.appendDecisionLogs(Array.from({ length: 60 }, (_, i) => ({ tweetId: String(910000 + i), verdict: 'ALLOW', text: 'temporary' })));
+    row = await db.prepare('SELECT * FROM post_decisions WHERE tweet_id = ?').bind('900001').first();
+    assert.equal(row.verdict, 'ALLOW');
+    assert.equal(row.source, 'appealed');
+    assert.equal(row.text_excerpt, original);
+    assert.equal(row.quoted_excerpt.length, 300);
+    assert.equal(row.parent_excerpt.length, 200);
+    // Missing context on an old SLOP row can be filled by a later SLOP decision.
+    await store.savePostDecisions([{ tweetId: '920001', verdict: 'SLOP' }]);
+    await store.savePostDecisions([{ tweetId: '920001', verdict: 'ALLOW', text: 'ignored' }]);
+    await store.savePostDecisions([{ tweetId: '920001', verdict: 'SLOP', text: 'recovered' }]);
+    row = await db.prepare('SELECT * FROM post_decisions WHERE tweet_id = ?').bind('920001').first();
+    assert.equal(row.text_excerpt, 'recovered');
+  } finally {
+    db.close();
   }
 });

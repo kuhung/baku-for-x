@@ -9,6 +9,9 @@ const SCHEMA_STATEMENTS = [
     slop_prob REAL,
     source TEXT NOT NULL DEFAULT 'ai_model',
     reason TEXT NOT NULL DEFAULT '',
+    text_excerpt TEXT NOT NULL DEFAULT '',
+    quoted_excerpt TEXT NOT NULL DEFAULT '',
+    parent_excerpt TEXT NOT NULL DEFAULT '',
     report_count INTEGER NOT NULL DEFAULT 0,
     appeal_count INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -263,6 +266,11 @@ export class FlywheelStore {
     const stmts = [];
     if (postCols.size > 0 && !postCols.has('slop_prob')) {
       stmts.push(this.db.prepare('ALTER TABLE post_decisions ADD COLUMN slop_prob REAL'));
+    }
+    for (const col of ['text_excerpt', 'quoted_excerpt', 'parent_excerpt']) {
+      if (postCols.size > 0 && !postCols.has(col)) {
+        stmts.push(this.db.prepare(`ALTER TABLE post_decisions ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`));
+      }
     }
     const sampleMigrations = [
       ['quoted_handle', "TEXT NOT NULL DEFAULT ''"],
@@ -656,8 +664,8 @@ export class FlywheelStore {
       stmts.push(
         this.db
           .prepare(
-            `INSERT INTO post_decisions (tweet_id, handle, verdict, confidence, slop_prob, source, reason, report_count, appeal_count, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `INSERT INTO post_decisions (tweet_id, handle, verdict, confidence, slop_prob, source, reason, report_count, appeal_count, created_at, updated_at, text_excerpt, quoted_excerpt, parent_excerpt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(tweet_id) DO UPDATE SET
                handle = COALESCE(NULLIF(excluded.handle, ''), post_decisions.handle),
                verdict = excluded.verdict,
@@ -665,12 +673,20 @@ export class FlywheelStore {
                slop_prob = COALESCE(post_decisions.slop_prob, excluded.slop_prob),
                source = excluded.source,
                reason = excluded.reason,
+               text_excerpt = COALESCE(NULLIF(post_decisions.text_excerpt, ''), excluded.text_excerpt),
+               quoted_excerpt = COALESCE(NULLIF(post_decisions.quoted_excerpt, ''), excluded.quoted_excerpt),
+               parent_excerpt = COALESCE(NULLIF(post_decisions.parent_excerpt, ''), excluded.parent_excerpt),
                report_count = MAX(post_decisions.report_count, excluded.report_count),
                appeal_count = MAX(post_decisions.appeal_count, excluded.appeal_count),
                updated_at = excluded.updated_at
              ${conflictGuard}`
           )
-          .bind(tweetId, handle, verdict, confidence, slopProb, source, reason, reportCount, appealCount, now, now)
+          .bind(
+            tweetId, handle, verdict, confidence, slopProb, source, reason, reportCount, appealCount, now, now,
+            verdict === 'SLOP' ? sanitizeText(entry.text, 300) : '',
+            verdict === 'SLOP' ? sanitizeText(entry.quotedText, 300) : '',
+            verdict === 'SLOP' ? sanitizeText(entry.parentText, 200) : ''
+          )
       );
 
       if (verdict === 'SLOP' && handle) {
@@ -982,6 +998,7 @@ export class FlywheelStore {
             tweetId,
             handle,
             verdict: 'SLOP',
+            text, quotedText, parentText,
             confidence: 1,
             source: 'quorum',
             reason,
@@ -1011,6 +1028,7 @@ export class FlywheelStore {
                 tweetId,
                 handle: aiRes.matchedHandle || handle,
                 verdict: 'SLOP',
+                text, quotedText, parentText,
                 confidence: aiRes.confidence || 0.8,
                 slopProb: aiRes.slopProb,
                 source: 'user_verified',
@@ -1218,6 +1236,7 @@ export class FlywheelStore {
                   tweetId,
                   handle,
                   verdict: 'SLOP',
+                  text, quotedText, parentText,
                   confidence: Number(aiRes.postConfidence || 0.8),
                   source: 'user_verified',
                   reason: sanitizeText(aiRes.reason, 200) || reason,

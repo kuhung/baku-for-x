@@ -412,6 +412,9 @@ export function createFlywheelApp(options = {}) {
 
                   if (entry.item.tweetId && isCacheableTweetId(entry.item.tweetId, targetHandle)) {
                     toSave.push({
+                      text: entry.item.text,
+                      quotedText: entry.item.quotedText,
+                      parentText: entry.item.parentText,
                       tweetId: entry.item.tweetId,
                       handle: targetHandle,
                       verdict: resItem.verdict,
