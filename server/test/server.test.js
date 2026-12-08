@@ -950,6 +950,20 @@ test('SLOP excerpts survive log rotation, appeals and capacity pruning; ALLOW st
     await store.savePostDecisions([{ tweetId: '920001', verdict: 'SLOP', text: 'recovered' }]);
     row = await db.prepare('SELECT * FROM post_decisions WHERE tweet_id = ?').bind('920001').first();
     assert.equal(row.text_excerpt, 'recovered');
+
+    // Excerpts older than 90 days are cleared while verdict/source/reason stay intact.
+    const staleIso = new Date(Date.now() - 91 * 24 * 60 * 60 * 1000).toISOString();
+    await db.prepare('UPDATE post_decisions SET updated_at = ? WHERE tweet_id = ?').bind(staleIso, '900001').run();
+    store._lastExcerptPruneMs = 0;
+    await store.savePostDecisions([{ tweetId: '920002', verdict: 'ALLOW' }]);
+    row = await db.prepare('SELECT verdict, source, text_excerpt, quoted_excerpt, parent_excerpt FROM post_decisions WHERE tweet_id = ?').bind('900001').first();
+    assert.equal(row.verdict, 'ALLOW');
+    assert.equal(row.source, 'appealed');
+    assert.equal(row.text_excerpt, '');
+    assert.equal(row.quoted_excerpt, '');
+    assert.equal(row.parent_excerpt, '');
+    row = await db.prepare('SELECT text_excerpt FROM post_decisions WHERE tweet_id = ?').bind('920001').first();
+    assert.equal(row.text_excerpt, 'recovered');
   } finally {
     db.close();
   }

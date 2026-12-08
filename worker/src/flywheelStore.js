@@ -245,6 +245,9 @@ export class FlywheelStore {
     this.maxSamples = parseIntOption(options.maxSamples, 5000, 100);
     this.maxPostDecisions = parseIntOption(options.maxPostDecisions, 20000, 100);
     this.maxDecisionLogs = parseIntOption(options.maxDecisionLogs, 1000, 50);
+    this.excerptRetentionDays = parseIntOption(options.excerptRetentionDays, 90, 0);
+    this.excerptPruneIntervalMs = parseIntOption(options.excerptPruneIntervalMs, 6 * 60 * 60 * 1000, 0);
+    this._lastExcerptPruneMs = 0;
     this.autoInitSchema = options.autoInitSchema !== false;
     this.statsCacheTtlMs = parseIntOption(options.statsCacheTtlMs, 60000, 0);
     this._statsCache = null;
@@ -717,6 +720,8 @@ export class FlywheelStore {
       this._invalidateStatsCache();
     }
 
+    await this._pruneExpiredExcerpts();
+
     const escalatedHandles = [];
     for (const h of slopHandles) {
       const didEscalate = await this._checkAndEscalateAccount(h, now);
@@ -724,6 +729,29 @@ export class FlywheelStore {
     }
 
     return { escalatedHandles };
+  }
+
+  async _pruneExpiredExcerpts(nowMs = Date.now()) {
+    if (this.excerptRetentionDays <= 0) return;
+    if (this.excerptPruneIntervalMs > 0 && nowMs - this._lastExcerptPruneMs < this.excerptPruneIntervalMs) {
+      return;
+    }
+    this._lastExcerptPruneMs = nowMs;
+    const cutoffIso = new Date(nowMs - this.excerptRetentionDays * 24 * 60 * 60 * 1000).toISOString();
+    await this.db
+      .prepare(
+        `UPDATE post_decisions
+         SET text_excerpt = '', quoted_excerpt = '', parent_excerpt = ''
+         WHERE tweet_id IN (
+           SELECT tweet_id FROM post_decisions
+           WHERE updated_at < ?
+             AND (text_excerpt != '' OR quoted_excerpt != '' OR parent_excerpt != '')
+           ORDER BY updated_at ASC
+           LIMIT 500
+         )`
+      )
+      .bind(cutoffIso)
+      .run();
   }
 
   /**
