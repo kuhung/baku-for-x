@@ -8,12 +8,15 @@
 - [Chrome Web Store](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad): One-click Chrome extension installation (supports zh_CN and zh_TW).
 - [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje): One-click Microsoft Edge extension installation (supports zh_CN and zh_TW).
 - [GitHub Repository (MIT)](https://github.com/kuhung/baku-for-x): Full extension and Cloudflare Worker source code.
+- [Architecture & 3-Week Review](https://kuhung.me/posts/a-review-for-ai-slop-baku/): Motivation, precision-first evaluation, and flywheel data from the first three weeks.
 - [Privacy Policy](https://kuhung.me/baku-privacy/): Detailed disclosure of local storage, shared flywheel payloads, and salted IP-hash rate limiting.
 
-## Core Capabilities
+## Core Capabilities & Architecture
 
 - Works out of the box on `x.com` and `twitter.com` with default reply-section scanning and optional full-timeline scanning.
-- Evaluates individual posts first before any multi-user escalation to shared account blocklists, reducing false positives on normal accounts.
+- Uses a four-tier pipeline: synchronous local `O(1)` fast-path at `document_start` -> Cloudflare D1 shared L2 blacklist and L1 post-decision cache -> Google Gemini Decisions (`gemini-decision-1` via `/v1beta/decisions`, zero output tokens, no embedding model) -> silent user-appeal calibration.
+- Sends deduplicated `SharedParentPost` context alongside each candidate reply to catch contextually relevant zero-gain AI templates, and separates `OUTER` vs `QUOTED_ONLY` attribution on quote posts.
+- Prioritizes precision over recall (`p >= 0.50` for replies, `p >= 0.55` for timeline tweets) and evaluates individual posts first before any multi-user escalation to shared account blocklists.
 - Default silent hide display mode with a compact inline fold notice for 5+ consecutive filtered replies, plus an optional frosted glass mask mode.
 - Action-bar Baku icon for one-click single-post hiding with undo and block options, plus right-click / Shift-click menu for repost and quote authors.
 - Distinguishes single-post allowlisting from account-level trust whitelisting across popup quick review and the searchable management dashboard.

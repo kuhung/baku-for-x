@@ -11,6 +11,7 @@ export const ASSET = {
   toastMunch: '/assets/baku-toast-munch.webp',
   popup: '/assets/popup-dark-v024.png',
   dashboard: '/assets/dashboard-dark-v024.png',
+  architecture: '/assets/baku-architecture.png',
 }
 
 export const LINKS = {
@@ -19,6 +20,7 @@ export const LINKS = {
   edge: 'https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje',
   github: 'https://github.com/kuhung/baku-for-x',
   privacy: 'https://kuhung.me/baku-privacy/',
+  blogReview: 'https://kuhung.me/posts/a-review-for-ai-slop-baku/',
   email: 'hi@kuhung.me',
   site: 'https://baku.kuhung.me/',
 }
@@ -53,6 +55,55 @@ export const PRIVACY_FACTS: { title: string; body: string; link?: { label: strin
     link: { label: '部署说明', href: 'https://github.com/kuhung/baku-for-x#自建后端cloudflare-worker' },
   },
 ]
+
+export const PRINCIPLES: { tag: string; title: string; body: string }[] = [
+  {
+    tag: '01 · 上下文与零输出决策',
+    title: '用 Gemini Decisions 看懂「随声附和」',
+    body: '同贴文只拼装一次 SharedParentPost 主帖摘要，交由 gemini-decision-1 联合返回概率（noul）与归因（choice），零输出 Token 即可分辨空洞附和与引用吐槽。',
+  },
+  {
+    tag: '02 · 精确率高于召回率',
+    title: '宁可漏放，绝不轻率误伤正常人',
+    body: '日常判定严格落在单条推文上，评论区与时间线分设不同阈值。漏网水帖留给推文内一击吞帖补充，误拦则在弹窗或管理台一键放行。',
+  },
+  {
+    tag: '03 · 共享飞轮与食梦貘克制',
+    title: '一人校验，多人复用，静默收起',
+    body: '同账号净命中 3 条水帖或经多人举报复核后才进公共黑名单；1 次人工放行即可降回单条级。取名「静貘」谐音「静默」，只做页面折叠，不改原生关注与拉黑关系。',
+  },
+]
+
+export const PROMPT_CRITERIA: Record<'slop' | 'human', { title: string; detail: string }[]> = {
+  slop: [
+    {
+      title: 'AI 写作与评论套话',
+      detail: '假认同加总结升华（「最认同的一点」「同感。真正危险的是…」）、工整总分攻略模板、破折号金句收尾、机翻夸大资讯腔与长段说教。',
+    },
+    {
+      title: '先共情再推销的软广引流',
+      detail: '先附和痛点或吐槽竞品，再顺势推销插件、API、开户返佣或大师课；带感叹号与👇手势的夸张导流帖、假新闻搬运。',
+    },
+    {
+      title: '蓝 V 养号与互关水军',
+      detail: '带 #蓝V互关、#真诚交友 等互粉涨粉标签的账号，以及脱离原帖上下文、批量复制的空洞捧场和引战话术。',
+    },
+  ],
+  human: [
+    {
+      title: '简短口语与真实情绪',
+      detail: '随口反应、日常吐槽与粗口、真切赞同或附和、社区原生玩梗，以及直接干脆的短反驳与追问。',
+    },
+    {
+      title: '平台功能与实用交互',
+      detail: '艾特 @grok、@bot 等功能性召唤，以及开发者或产品官方账号发布的正常更新说明与公告。',
+    },
+    {
+      title: '一手经验与引用吐槽',
+      detail: '粗糙但真实的一手排障记录；遇到引用水帖吐槽的正常发言，通过 choice 判别为 QUOTED_ONLY，只处理被引用目标。',
+    },
+  ],
+}
 
 export const FAQ = [
   {

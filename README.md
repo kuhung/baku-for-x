@@ -36,6 +36,28 @@
 
 ---
 
+## 设计初衷与技术框架
+
+蓝 V 收益开放后，X 评论区涌入大量逐利型 AI 回复。这类内容贴着原帖主题「随声附和、信息增量为零」，传统关键词屏蔽难以覆盖，逐个点开主页拉黑又成本太高。
+
+静貘按**精确率优先于召回率**原则设计，核心判别由 **Google Gemini Decisions**（[`gemini-decision-1`](worker/src/aiVerifier.js)）完成，采用纯单步决策接口（无 Embedding 向量检索环节，零冗余文本输出）：
+
+<p align="center">
+  <img src="docs/assets/baku-architecture.png" width="760" alt="静貘 Baku 四层过滤与反馈飞轮架构图" />
+</p>
+
+1. **本地 O(1) 快车道（[`extension/src/content.js`](extension/src/content.js) · [`shared.js`](extension/src/shared.js)）**：在 `document_start` 同步挂载，隔离详情页「发现更多」推荐流；命中小白名单、同步黑名单或单条记录的帖子零请求直接处理，仅把未命中且处于扫描范围内的推文（默认评论区与引用）按最多 25 条分批上送。
+2. **边缘缓存与配额防护（[`worker/src/app.js`](worker/src/app.js) · [`flywheelStore.js`](worker/src/flywheelStore.js)）**：Cloudflare Worker 先批量核验共享 L2 黑名单（覆盖作者、转帖与引用账号）与 D1 L1 `post_decisions` 缓存（上限 20,000 条，90 天自动清理文本摘要），未命中推文再受加盐 SHA-256 IP 限流与日配额保护进入模型判别。
+3. **上下文决策与防连坐（[`worker/src/aiVerifier.js`](worker/src/aiVerifier.js)）**：同评论区只提取一次 `SharedParentPost` 主帖摘要，结合正文、引用与蓝 V 标识向 `gemini-decision-1` 发起概率评分（`noul`）与归因选择（`choice`）：
+   - **判别为 Slop 的三类基准（`true_description`）**：① AI 写作与评论套话（假认同加升华、总分攻略模板、破折号金句、机翻夸大）；② 先共情再推销的软广与惊叹号导流；③ 蓝 V 互关养号与无意义套话。
+   - **保护为活人的底线（`false_description`）**：简短口语反应、随手点赞附和、日常吐槽与粗口、社区玩梗、直接反驳提问、艾特 `@grok` 等功能召唤、一手排障记录与正常公告。
+   - **门槛与归因**：评论区门槛 `p >= 0.50`、时间线 `p >= 0.55`；引用帖额外区分 `OUTER` 与 `QUOTED_ONLY`，防止转引水帖吐槽的正常账号被误标。
+4. **单条先行与飞轮校准（`POST /api/v1/signal`）**：同一账号在 `post_decisions` 净命中 3 条水帖，或经多人举报并通过账号级 3 项指标复核（`is_slop_account` + `severity >= 2.0`）后才升级至公共黑名单；任一用户点击「放行」或「信任」会立即恢复展示，并把自动升级的账号降回单条级、沉淀纠错样本用于校准提示词。
+
+> 更多上线实测数据与思路复盘见作者文章：[《一个 AI Slop 过滤器的复盘回顾：Baku for X AI slop》](https://kuhung.me/posts/a-review-for-ai-slop-baku/)。
+
+---
+
 ## 运行模式与隐私对照
 
 在管理台「云端与模型」中可随时切换运行模式，日常默认按单条推文（`TWEET`）判定，同账号累计命中多条或被多人屏蔽并经复核后再升入共享黑名单，避免普通账号因偶发内容被整号误拦。

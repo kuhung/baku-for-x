@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import ArchitectureSection from './components/ArchitectureSection'
 import ThreadDemo from './components/ThreadDemo'
 import { ASSET, FAQ, LINKS, PRIVACY_FACTS, STAGES, VERSION } from './shared/content'
 import { type Browser, detectBrowser, H2, InstallButton, OtherBrowserLink, Swap, TextLink } from './shared/ui'
@@ -80,6 +81,9 @@ export default function App() {
           <nav aria-label="主导航" className="mx-auto hidden items-center gap-8 text-[15px] font-semibold text-ink-2 md:flex">
             <a href="#demo" className="hover:text-ink">
               怎么用
+            </a>
+            <a href="#how-it-works" className="hover:text-ink">
+              原理
             </a>
             <a href="#privacy" className="hover:text-ink">
               隐私
@@ -180,6 +184,9 @@ export default function App() {
             <figcaption className="mt-3 text-[13px] text-muted">管理台实际界面 · 演示数据</figcaption>
           </figure>
         </section>
+
+        {/* 原理、技术框架与提示词准则 */}
+        <ArchitectureSection />
 
         {/* 隐私：深色色带，大标题 + 四条结论 */}
         <section id="privacy" className="hidden scroll-mt-16 bg-night text-night-ink md:block">
