@@ -59,17 +59,17 @@ export const PRIVACY_FACTS: { title: string; body: string; link?: { label: strin
 export const PRINCIPLES: { tag: string; title: string; body: string }[] = [
   {
     tag: '01 · 上下文与零输出决策',
-    title: '用 Gemini Decisions 看懂「随声附和」',
+    title: '上下文判别「随声附和」',
     body: '同贴文只拼装一次 SharedParentPost 主帖摘要，交由 gemini-decision-1 联合返回概率（noul）与归因（choice），零输出 Token 即可分辨空洞附和与引用吐槽。',
   },
   {
     tag: '02 · 精确率高于召回率',
-    title: '宁可漏放，绝不轻率误伤正常人',
+    title: '宁可漏放，绝不误伤正常人',
     body: '日常判定严格落在单条推文上，评论区与时间线分设不同阈值。漏网水帖留给推文内一击吞帖补充，误拦则在弹窗或管理台一键放行。',
   },
   {
     tag: '03 · 共享飞轮与食梦貘克制',
-    title: '一人校验，多人复用，静默收起',
+    title: '一人校验，多人复用',
     body: '同账号净命中 3 条水帖或经多人举报复核后才进公共黑名单；1 次人工放行即可降回单条级。取名「静貘」谐音「静默」，只做页面折叠，不改原生关注与拉黑关系。',
   },
 ]

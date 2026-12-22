@@ -105,12 +105,11 @@ export default function App() {
         {/* 首屏：大标题 + 主安装入口 */}
         <section className="mx-auto max-w-[1240px] px-4 pt-14 pb-16 text-center md:px-8 md:pt-20 md:pb-24">
           <h1 className="text-[44px] leading-[1.04] font-semibold tracking-[-0.03em] md:text-[88px]">
-            吞掉
-            水帖，
+            吞掉水帖，
             <br />
             评论区只留真话。
           </h1>
-          <p className="mx-auto mt-6 max-w-[34em] text-[17px] leading-relaxed text-pretty text-muted md:mt-8 md:text-[20px]">
+          <p className="mx-auto mt-6 max-w-[44em] text-[17px] leading-relaxed text-muted md:mt-8 md:text-[20px]">
             一个 Chrome / Edge 扩展：在 X 网页端安静地收起 AI 模板回复、复制式捧场和推广引流帖。
           </p>
 
@@ -245,8 +244,7 @@ export default function App() {
       <footer className="bg-field">
         <div className="mx-auto hidden max-w-[1240px] flex-col items-center px-8 pt-28 pb-24 text-center md:flex">
           <h2 className="text-[64px] leading-[1.1] font-semibold tracking-[-0.03em]">
-            装上
-            静貘，
+            装上静貘，
             <br />
             评论区就安静了。
           </h2>
