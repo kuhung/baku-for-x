@@ -17,6 +17,7 @@
 - Uses a four-tier pipeline: synchronous local `O(1)` fast-path at `document_start` -> Cloudflare D1 shared L2 blacklist and L1 post-decision cache -> Google Gemini Decisions (`gemini-decision-1` via `/v1beta/decisions`, zero output tokens, no embedding model) -> silent user-appeal calibration.
 - Sends deduplicated `SharedParentPost` context alongside each candidate reply to catch contextually relevant zero-gain AI templates, and separates `OUTER` vs `QUOTED_ONLY` attribution on quote posts.
 - Prioritizes precision over recall (`p >= 0.50` for replies, `p >= 0.55` for timeline tweets) and evaluates individual posts first before any multi-user escalation to shared account blocklists.
+- Ensures accuracy through offline out-of-sample evaluation (`server/src/eval.js`, reaching 83.3% precision), periodic human review of user-model disagreement samples, and comparative benchmarking across newer decision model releases.
 - Default silent hide display mode with a compact inline fold notice for 5+ consecutive filtered replies, plus an optional frosted glass mask mode.
 - Action-bar Baku icon for one-click single-post hiding with undo and block options, plus right-click / Shift-click menu for repost and quote authors.
 - Distinguishes single-post allowlisting from account-level trust whitelisting across popup quick review and the searchable management dashboard.

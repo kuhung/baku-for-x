@@ -105,6 +105,24 @@ export const PROMPT_CRITERIA: Record<'slop' | 'human', { title: string; detail: 
   ],
 }
 
+export const ACCURACY_PILLARS: { step: string; title: string; body: string }[] = [
+  {
+    step: '01 · 离线标注与提示词微调',
+    title: '样本外回放过关才上线',
+    body: '从真实线上记录中抽取脱敏标注集，用仓库自带的离线评测工具反复校准提示词与阈值，将水帖识别精确率提升至 83.3%，大幅收敛误杀。',
+  },
+  {
+    step: '02 · 数据飞轮与分歧复盘',
+    title: '周期性回顾用户与模型的分歧',
+    body: '系统会同时保留模型原始打分与你的「放行 / 一击吞帖」反馈。我们定期抽检两者不一致的样本，查清误判边界并迭代规则。',
+  },
+  {
+    step: '03 · 持续跟进新一代模型',
+    title: '同套基准评测，更稳才切换',
+    body: '面对决策模型的版本迭代，我们会用同一批样本外数据集做线上与离线对照评测，确认新模型在精确率与延迟上都更可靠再逐步切换。',
+  },
+]
+
 export const FAQ = [
   {
     q: '会把一个账号整个拉黑吗？',

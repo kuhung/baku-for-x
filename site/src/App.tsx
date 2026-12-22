@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import AccuracySection from './components/AccuracySection'
 import ArchitectureSection from './components/ArchitectureSection'
 import ThreadDemo from './components/ThreadDemo'
 import { ASSET, FAQ, LINKS, PRIVACY_FACTS, STAGES, VERSION } from './shared/content'
@@ -71,19 +72,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-page text-ink">
-      {/* 顶栏：左品牌，中间导航，右安装按钮 */}
+      {/* 顶栏：左品牌，中间导航，右 GitHub 开源入口 + 安装按钮 */}
       <header className="sticky top-0 z-30 bg-page/90 backdrop-blur-md">
-        <div className="mx-auto flex h-18 max-w-[1240px] items-center gap-8 px-4 md:px-8">
-          <a href="#top" className="flex items-center gap-2.5">
+        <div className="mx-auto flex h-18 max-w-[1240px] items-center justify-between gap-6 px-4 md:px-8">
+          <a href="#top" className="flex shrink-0 items-center gap-2.5">
             <img src={ASSET.icon} alt="" width={32} height={32} className="h-8 w-8 rounded-[9px]" />
             <span className="text-[17px] font-bold">静貘 Baku</span>
           </a>
-          <nav aria-label="主导航" className="mx-auto hidden items-center gap-8 text-[15px] font-semibold text-ink-2 md:flex">
+          <nav aria-label="主导航" className="hidden items-center gap-7 text-[15px] font-semibold text-ink-2 md:flex">
             <a href="#demo" className="hover:text-ink">
               怎么用
             </a>
             <a href="#how-it-works" className="hover:text-ink">
               原理
+            </a>
+            <a href="#accuracy" className="hover:text-ink">
+              准确率
             </a>
             <a href="#privacy" className="hover:text-ink">
               隐私
@@ -91,26 +95,47 @@ export default function App() {
             <a href="#faq" className="hover:text-ink">
               常见问题
             </a>
-            <a href={LINKS.github} target="_blank" rel="noopener noreferrer" className="hover:text-ink">
-              GitHub
-            </a>
           </nav>
-          <span className="hidden md:block">
-            <InstallButton browser={browser} size="sm" />
-          </span>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <a
+              href={LINKS.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="查看 GitHub 开源仓库"
+              title="MIT 开源代码 · GitHub"
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-ink/8 px-3.5 text-[14px] font-semibold text-ink transition-colors hover:bg-ink/14"
+            >
+              <GitHubIcon size={17} />
+              <span className="hidden sm:inline">GitHub 开源</span>
+            </a>
+            <span className="hidden md:block">
+              <InstallButton browser={browser} size="sm" />
+            </span>
+          </div>
         </div>
       </header>
 
       <main id="top">
-        {/* 首屏：大标题 + 主安装入口 */}
-        <section className="mx-auto max-w-[1240px] px-4 pt-14 pb-16 text-center md:px-8 md:pt-20 md:pb-24">
+        {/* 首屏：开源身份声明 + 大标题 + 主安装入口 */}
+        <section className="mx-auto max-w-[1240px] px-4 pt-12 pb-16 text-center md:px-8 md:pt-18 md:pb-24">
+          <div className="mb-6 flex justify-center">
+            <a
+              href={LINKS.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-ink/7 px-4 py-1.5 text-[13px] font-semibold text-ink-2 transition-colors hover:bg-ink/12 hover:text-ink"
+            >
+              <GitHubIcon size={15} />
+              <span>MIT 开源免费 · 源码公开可审计</span>
+            </a>
+          </div>
           <h1 className="text-[44px] leading-[1.04] font-semibold tracking-[-0.03em] md:text-[88px]">
             吞掉水帖，
             <br />
             评论区只留真话。
           </h1>
-          <p className="mx-auto mt-6 max-w-[44em] text-[17px] leading-relaxed text-muted md:mt-8 md:text-[20px]">
-            一个 Chrome / Edge 扩展：在 X 网页端安静地收起 AI 模板回复、复制式捧场和推广引流帖。
+          <p className="mx-auto mt-6 max-w-[56em] text-[17px] leading-relaxed text-muted md:mt-8 md:text-[20px]">
+            蓝 V 收益开放后，评论区涌入大量贴着原帖随声附和的 AI 水帖。静貘会在 X 网页端静默收起它们，只留真实讨论。
           </p>
 
           <div className="mt-9 hidden flex-col items-center gap-4 md:flex">
@@ -187,6 +212,9 @@ export default function App() {
         {/* 原理、技术框架与提示词准则 */}
         <ArchitectureSection />
 
+        {/* 效果与准确率保障：浅霁青色带 */}
+        <AccuracySection />
+
         {/* 隐私：深色色带，大标题 + 四条结论 */}
         <section id="privacy" className="hidden scroll-mt-16 bg-night text-night-ink md:block">
           <div className="mx-auto max-w-[1240px] px-8 py-32">
@@ -248,6 +276,9 @@ export default function App() {
             <br />
             评论区就安静了。
           </h2>
+          <p className="mt-5 max-w-[38em] text-[18px] leading-relaxed text-field-muted">
+            多一位用户加入，公共名单就多一份真实校准信号。免费开源，装上就能一起把中文与英文评论区清理干净。
+          </p>
           <div className="mt-10">
             <InstallButton browser={browser} tone="pill" />
           </div>
@@ -281,5 +312,13 @@ export default function App() {
         </div>
       </footer>
     </div>
+  )
+}
+
+function GitHubIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+    </svg>
   )
 }
