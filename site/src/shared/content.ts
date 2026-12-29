@@ -4,11 +4,11 @@
  */
 
 export const ASSET = {
-  icon: '/assets/baku-icon.png',
-  trigger: '/assets/baku-trigger-idle.png',
-  triggerAlert: '/assets/baku-trigger-alert.png',
-  eatSprite: '/assets/baku-eat-sprite.png',
-  toastMunch: '/assets/baku-toast-munch.webp',
+  icon: '/assets/baku-icon.png?v=025',
+  trigger: '/assets/baku-trigger-idle.png?v=025',
+  triggerAlert: '/assets/baku-trigger-alert.png?v=025',
+  eatSprite: '/assets/baku-eat-sprite.png?v=025',
+  toastMunch: '/assets/baku-toast-munch.webp?v=025',
   popup: '/assets/popup-light-v025.png',
   dashboard: '/assets/dashboard-light-v025.png',
   architecture: '/assets/baku-architecture.png',
