@@ -5,9 +5,8 @@
     DEFAULT_FLYWHEEL_URL,
     DEFAULT_AI_BASE_URL,
     DEFAULT_AI_MODEL,
-    describeRuntimeStatus,
     describeInterceptEntry,
-    resolveBakuStage,
+    describeContributors,
     normalizeDisplayMode,
     normalizeBadgeMode,
     normalizeAiScanScope,
@@ -23,6 +22,7 @@
   let accountPage = 1;
   let cloudFieldsInitialized = false;
   let isSavingFlywheel = false;
+  let isTogglingFlywheel = false;
   let accountMsgTimer = null;
   const optimisticRemovedAuditKeys = new Set();
   const optimisticRemovedAccountKeys = new Set();
@@ -95,31 +95,10 @@
 
   function renderTopbar() {
     if (!dashData) return;
-    const { settings, effectiveFlywheelUrl, stats, blacklistCount = 0 } = dashData;
+    const { settings, stats } = dashData;
 
-    const filtered = stats?.filteredCount || 0;
-    const stageInfo = resolveBakuStage(filtered);
-    const summaryEl = document.getElementById('topbarSummary');
-    summaryEl.textContent = `${stageInfo.stage.name} · 累计拦截 ${filtered} 条`;
-    summaryEl.title = stageInfo.nextStage
-      ? `${stageInfo.stage.name}（${stageInfo.stage.enName}）· ${stageInfo.stage.tagline} · 再吞 ${stageInfo.remaining} 条进入${stageInfo.nextStage.name}`
-      : `${stageInfo.stage.name}（${stageInfo.stage.enName}）· ${stageInfo.stage.tagline}`;
+    document.getElementById('topbarSummary').textContent = `本机累计拦截 ${stats?.filteredCount || 0} 条`;
 
-    const statusBtn = document.getElementById('topbarStatusBtn');
-    const statusText = document.getElementById('topbarStatusText');
-    const status = describeRuntimeStatus(settings, stats, effectiveFlywheelUrl);
-    statusBtn.classList.remove('is-ok', 'is-err', 'is-muted');
-    if (status.visible) {
-      statusBtn.style.display = '';
-      statusBtn.classList.add(`is-${status.tone}`);
-      statusBtn.title = `${status.detail}（点击跳转云端与模型设置）`;
-      statusText.textContent = status.text;
-    } else {
-      statusBtn.style.display = 'none';
-      statusText.textContent = '';
-    }
-
-    document.getElementById('navAccountsBadge').textContent = String(blacklistCount);
     document.getElementById('dashEnabledToggle').checked = Boolean(settings.enabled);
   }
 
@@ -377,7 +356,7 @@
       const emptyText = q
         ? '没有找到匹配的拦截记录。'
         : settings?.enabled
-          ? '暂无拦截记录。打开 X 浏览即可自动静默过滤；把扩展图标固定到工具栏，左上角会直接浮现星光计数，悬停或打开弹窗可查看详情。'
+          ? '暂无拦截记录。打开 X 浏览即可自动静默过滤；把扩展图标固定到工具栏，左上角会直接浮现图标计数，悬停或打开弹窗可查看详情。'
           : '过滤已暂停，开启右上角开关后即可在 X 网页端自动过滤 Slop。';
       container.appendChild(el('div', { className: 'empty-state', text: emptyText }));
       return;
@@ -711,9 +690,7 @@
       currentAccountTab = 'effective';
     }
 
-    document.getElementById('cntEffective').textContent = String(effectiveBlacklist.length);
     document.getElementById('cntLocal').textContent = String(localBlacklist.length);
-    document.getElementById('cntRemote').textContent = String(remoteBlacklist.length);
     document.getElementById('cntWhitelist').textContent = String(whitelist.length);
 
     document.querySelectorAll('#accountSubTabs .sub-tab').forEach((btn) => {
@@ -887,7 +864,6 @@
     }
 
     if (!cloudFieldsInitialized) {
-      document.getElementById('flywheelEnabledToggle').checked = Boolean(settings.flywheelEnabled);
       document.getElementById('flywheelUrlInput').value = settings.flywheelUrl || '';
       document.getElementById('flywheelTokenInput').value = settings.flywheelToken || '';
 
@@ -900,44 +876,27 @@
       cloudFieldsInitialized = true;
     }
 
-    const syncBtn = document.getElementById('syncNowBtn');
-    const flywheelChecked = document.getElementById('flywheelEnabledToggle').checked;
-    const hasAddress = Boolean(effectiveFlywheelUrl || document.getElementById('flywheelUrlInput').value.trim() || DEFAULT_FLYWHEEL_URL);
-    syncBtn.style.display = flywheelChecked && hasAddress ? '' : 'none';
+    const serviceToggle = document.getElementById('flywheelEnabledToggle');
+    if (!isTogglingFlywheel) serviceToggle.checked = Boolean(settings.flywheelEnabled);
+    serviceToggle.disabled = isTogglingFlywheel || isSavingFlywheel;
+    document.getElementById('saveFlywheelBtn').disabled = isTogglingFlywheel || isSavingFlywheel;
+    document.getElementById('syncNowBtn').hidden = !settings.flywheelEnabled || !effectiveFlywheelUrl;
 
-    const diagWrap = document.getElementById('flywheelDiagWrap');
-    const grid = document.getElementById('flywheelDiagGrid');
-    const endpointEl = document.getElementById('flywheelDiagEndpoint');
-    grid.innerHTML = '';
-
-    if (!settings.flywheelEnabled || !effectiveFlywheelUrl) {
-      diagWrap.style.display = 'none';
-      endpointEl.textContent = '';
-      return;
+    const protectionStatsEl = document.getElementById('cloudProtectionStats');
+    const showProtectionStats = Boolean(settings.flywheelEnabled && effectiveFlywheelUrl);
+    if (protectionStatsEl) {
+      protectionStatsEl.hidden = !showProtectionStats;
+      if (showProtectionStats) {
+        const remoteBlkEl = document.getElementById('remoteBlacklistCountVal');
+        const remoteSlopEl = document.getElementById('remoteSlopCountVal');
+        if (remoteBlkEl) remoteBlkEl.textContent = String(remoteBlacklist.length);
+        if (remoteSlopEl) remoteSlopEl.textContent = String(stats?.remoteSlopPostCount ?? 0);
+      }
     }
 
-    diagWrap.style.display = '';
-    const statusText = stats?.backendOnline
-      ? '在线'
-      : !stats?.lastSyncAt && !stats?.lastError
-        ? '同步中'
-        : `连接异常${stats?.lastError ? ` (${stats.lastError})` : ''}`;
-
-    const items = [
-      { k: '连接状态', v: statusText },
-      { k: '云端账号黑名单', v: String(remoteBlacklist.length) },
-      { k: '云端已缓存垃圾帖', v: String(stats?.remoteSlopPostCount ?? 0) },
-      { k: '最近同步时间', v: formatTime(stats?.lastSyncAt) },
-    ];
-    for (const item of items) {
-      grid.appendChild(
-        el('div', { className: 'diag-well' }, [
-          el('div', { className: 'diag-k', text: item.k }),
-          el('div', { className: 'diag-v', text: item.v }),
-        ])
-      );
-    }
-    endpointEl.textContent = `当前服务地址：${effectiveFlywheelUrl}`;
+    const contributorsText = describeContributors(settings, effectiveFlywheelUrl, stats?.contributors);
+    document.getElementById('contributorsStat').hidden = contributorsText === null;
+    document.getElementById('contributorsValue').textContent = contributorsText ?? '';
   }
 
   async function ensureHostPermission(rawUrl, msgElId) {
@@ -948,7 +907,7 @@
       if (!chrome.permissions?.request) return true;
       const granted = await chrome.permissions.request({ origins: [`${parsed.origin}/*`] });
       if (!granted) {
-        showMsg(msgElId, `未授予扩展访问 ${parsed.origin} 的网络权限`, 'err');
+        showMsg(msgElId, '未授予扩展连接该服务的权限', 'err');
         return false;
       }
       return true;
@@ -965,6 +924,10 @@
     }
     const data = await sendMessage({ type: 'GET_DASHBOARD_DATA' });
     if (!data) {
+      const topbarSummary = document.getElementById('topbarSummary');
+      const dashToggle = document.getElementById('dashEnabledToggle');
+      if (topbarSummary) topbarSummary.textContent = '扩展后台未响应';
+      if (dashToggle) dashToggle.disabled = true;
       const auditEl = document.getElementById('auditList');
       const acctEl = document.getElementById('accountsList');
       if (auditEl) {
@@ -993,7 +956,6 @@
     refresh();
 
     document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-    document.getElementById('topbarStatusBtn').addEventListener('click', () => switchTab('cloud'));
     window.addEventListener('hashchange', () => {
       const h = (window.location.hash || '').replace(/^#/, '');
       if (h) switchTab(h);
@@ -1097,7 +1059,7 @@
       await sendMessage({ type: 'UPDATE_SETTINGS', settings: { displayMode } });
       showMsg(
         'prefMsg',
-        displayMode === 'mask' ? '已切换为毛玻璃遮罩' : '已切换为无痕隐藏（默认）',
+        displayMode === 'mask' ? '已切换为毛玻璃遮罩' : '已切换为折叠提示条',
         'ok'
       );
       refresh();
@@ -1107,9 +1069,9 @@
       const badgeMode = normalizeBadgeMode(e.target.value);
       await sendMessage({ type: 'UPDATE_SETTINGS', settings: { badgeMode } });
       const msgMap = {
-        corner: '已切换为左上星光计数（默认）',
-        count: '已切换为原生右下数字角标',
-        none: '已切换为纯静默图标（仅弹窗与悬停显示计数）',
+        corner: '已切换为显示数字',
+        count: '已切换为右下角标',
+        none: '已切换为仅显示图标',
       };
       showMsg('prefMsg', msgMap[badgeMode], 'ok');
       refresh();
@@ -1126,53 +1088,82 @@
       refresh();
     });
 
-    document.getElementById('flywheelEnabledToggle').addEventListener('change', renderCloudSection);
-    document.getElementById('flywheelUrlInput').addEventListener('input', renderCloudSection);
+    document.getElementById('flywheelEnabledToggle').addEventListener('change', async (event) => {
+      if (!dashData || isTogglingFlywheel || isSavingFlywheel) return;
+      const flywheelEnabled = event.target.checked;
+      const savedUrl = dashData.settings.flywheelUrl || DEFAULT_FLYWHEEL_URL;
+      isTogglingFlywheel = true;
+      renderCloudSection();
+      showMsg('publicServiceMsg', '');
 
-    document.getElementById('saveFlywheelBtn').addEventListener('click', async () => {
-      if (isSavingFlywheel) return;
-      const flywheelEnabled = document.getElementById('flywheelEnabledToggle').checked;
+      try {
+        if (flywheelEnabled && !(await ensureHostPermission(savedUrl, 'publicServiceMsg'))) return;
+
+        const result = await sendMessage({ type: 'UPDATE_SETTINGS', settings: { flywheelEnabled } });
+        if (!result?.ok) {
+          showMsg('publicServiceMsg', '设置未保存，请重试。', 'err');
+          return;
+        }
+        await refresh();
+
+        if (flywheelEnabled && savedUrl) {
+          const sync = await sendMessage({ type: 'SYNC_BLACKLIST', includeHealth: true });
+          if (!sync?.ok) showMsg('publicServiceMsg', '暂时无法同步名单。', 'warn');
+          await refresh();
+        }
+      } finally {
+        isTogglingFlywheel = false;
+        renderCloudSection();
+      }
+    });
+
+    document.getElementById('saveFlywheelBtn').addEventListener('click', async (event) => {
+      if (!dashData || isSavingFlywheel || isTogglingFlywheel) return;
+      const { flywheelEnabled } = dashData.settings;
       const flywheelUrl = document.getElementById('flywheelUrlInput').value.trim();
       const flywheelToken = document.getElementById('flywheelTokenInput').value.trim();
-
-      const targetCheckUrl = flywheelUrl || DEFAULT_FLYWHEEL_URL;
-      if (flywheelEnabled && targetCheckUrl && !(await ensureHostPermission(targetCheckUrl, 'flywheelSaveMsg'))) {
-        return;
-      }
-
-      const btn = document.getElementById('saveFlywheelBtn');
+      const targetUrl = flywheelUrl || DEFAULT_FLYWHEEL_URL;
+      const btn = event.currentTarget;
       isSavingFlywheel = true;
-      btn.textContent = '同步中...';
-      btn.disabled = true;
+      renderCloudSection();
 
-      await sendMessage({
-        type: 'UPDATE_SETTINGS',
-        settings: { flywheelEnabled, flywheelUrl, flywheelToken },
-      });
-      const syncRes = await sendMessage({ type: 'SYNC_BLACKLIST', full: true, includeHealth: true });
+      try {
+        if (flywheelEnabled && !(await ensureHostPermission(targetUrl, 'flywheelSaveMsg'))) return;
 
-      isSavingFlywheel = false;
-      btn.textContent = '保存并同步';
-      btn.disabled = false;
+        btn.textContent = '正在保存…';
+        const result = await sendMessage({
+          type: 'UPDATE_SETTINGS',
+          settings: { flywheelUrl, flywheelToken },
+        });
+        if (!result?.ok) {
+          showMsg('flywheelSaveMsg', '设置未保存，请重试。', 'err');
+          return;
+        }
 
-      if (!flywheelEnabled || (!flywheelUrl && !dashData?.effectiveFlywheelUrl && !DEFAULT_FLYWHEEL_URL)) {
-        showMsg('flywheelSaveMsg', '已保存：当前仅使用本机黑白名单', 'ok');
-      } else if (syncRes?.ok && syncRes.mode === 'remote') {
-        showMsg('flywheelSaveMsg', `连接成功，已同步 ${syncRes.count || 0} 个云端黑名单账号`, 'ok');
-      } else if (syncRes?.ok) {
-        showMsg('flywheelSaveMsg', '已保存：当前保持本机模式', 'ok');
-      } else {
-        showMsg('flywheelSaveMsg', `设置已保存，但连接失败：${syncRes?.error || '服务不可达'}`, 'err');
+        if (flywheelEnabled && targetUrl) {
+          const sync = await sendMessage({ type: 'SYNC_BLACKLIST', full: true, includeHealth: true });
+          if (sync?.ok && sync.mode === 'remote') {
+            showMsg('flywheelSaveMsg', '已保存并同步名单。', 'ok');
+          } else {
+            showMsg('flywheelSaveMsg', '已保存，暂时无法同步名单。', 'warn');
+          }
+        } else {
+          showMsg('flywheelSaveMsg', '已保存。', 'ok');
+        }
+        await refresh();
+      } finally {
+        isSavingFlywheel = false;
+        btn.textContent = '保存并同步';
+        renderCloudSection();
       }
-      await refresh();
     });
 
     document.getElementById('syncNowBtn').addEventListener('click', async () => {
       const syncRes = await sendMessage({ type: 'SYNC_BLACKLIST', includeHealth: true });
       if (syncRes?.ok && syncRes.mode === 'remote') {
-        showMsg('flywheelSaveMsg', `同步完成：云端黑名单共 ${syncRes.count || 0} 个账号`, 'ok');
+        showMsg('flywheelSaveMsg', '名单已同步', 'ok');
       } else if (syncRes?.mode === 'local') {
-        showMsg('flywheelSaveMsg', '当前未开启云端飞轮', '');
+        showMsg('flywheelSaveMsg', '公共过滤服务已关闭', '');
       } else {
         showMsg('flywheelSaveMsg', `同步失败：${syncRes?.error || '服务不可达'}`, 'err');
       }

@@ -6,9 +6,8 @@ const {
   DEFAULT_FLYWHEEL_URL,
   DEFAULT_AI_BASE_URL,
   DEFAULT_AI_MODEL,
-  BAKU_STAGES,
-  getBakuStageIndex,
-  resolveBakuStage,
+  describePageStatus,
+  describeContributors,
   normalizeHandle,
   isDiscoverMoreHeadingText,
   normalizeBadgeMode,
@@ -477,7 +476,7 @@ test('describeInterceptEntry preserves outer author for quote-tweets and produce
   assert.equal(aiSingle.badge, '单条命中');
 });
 
-test('paintToolbarCornerCount renders crisp celadon glyphs strictly within safe top-left bounds across 32x32 and 16x16', () => {
+test('paintToolbarCornerCount renders blue glyphs strictly within safe top-left bounds across 32x32 and 16x16', () => {
   const zeroBuf = new Uint8ClampedArray(32 * 32 * 4);
   const zeroRes = paintToolbarCornerCount(zeroBuf, 32, 0);
   assert.equal(zeroRes.painted, false);
@@ -523,45 +522,21 @@ test('paintToolbarCornerCount renders crisp celadon glyphs strictly within safe 
   }
 });
 
-test('BAKU_STAGES, getBakuStageIndex, and resolveBakuStage handle all 5 stage boundaries cleanly', () => {
-  assert.equal(BAKU_STAGES.length, 5);
-  assert.deepEqual(
-    BAKU_STAGES.map((s) => s.minCount),
-    [0, 10, 100, 500, 2500]
-  );
+test('popup distinguishes pending checks, empty results, actual folds, pause, and non-X pages', () => {
+  assert.equal(describePageStatus(true, { checkComplete: false, pageFilteredCount: 0 }), '正在检查本页回复');
+  assert.equal(describePageStatus(true, { checkComplete: true, pageFilteredCount: 0 }), '已检查，暂无需要收起的回复');
+  assert.equal(describePageStatus(true, { checkComplete: false, pageFilteredCount: 2 }), '本页已收起 2 条');
+  assert.equal(describePageStatus(false, null), '已暂停');
+  assert.equal(describePageStatus(true, null), '打开 X 后自动工作');
+});
 
-  assert.equal(getBakuStageIndex('fawn'), 0);
-  assert.equal(getBakuStageIndex('scout'), 1);
-  assert.equal(getBakuStageIndex('baku'), 2);
-  assert.equal(getBakuStageIndex('sage'), 3);
-  assert.equal(getBakuStageIndex('astral'), 4);
-  assert.equal(getBakuStageIndex('unknown'), -1);
-  assert.equal(getBakuStageIndex(''), -1);
-  assert.equal(getBakuStageIndex(null), -1);
-
-  const cases = [
-    [undefined, 'fawn', 1, 0, 'scout', 10, 0, false],
-    [-5, 'fawn', 1, 0, 'scout', 10, 0, false],
-    [0, 'fawn', 1, 0, 'scout', 10, 0, false],
-    [9, 'fawn', 1, 0, 'scout', 1, 0.9, false],
-    [10, 'scout', 2, 1, 'baku', 90, 0, false],
-    [99, 'scout', 2, 1, 'baku', 1, 89 / 90, false],
-    [100, 'baku', 3, 2, 'sage', 400, 0, false],
-    [499, 'baku', 3, 2, 'sage', 1, 399 / 400, false],
-    [500, 'sage', 4, 3, 'astral', 2000, 0, false],
-    [2499, 'sage', 4, 3, 'astral', 1, 1999 / 2000, false],
-    [2500, 'astral', 5, 4, null, 0, 1, true],
-    [9999, 'astral', 5, 4, null, 0, 1, true],
-  ];
-
-  for (const [count, expectedId, expectedLevel, expectedIdx, nextId, expectedRemaining, expectedProgress, isMax] of cases) {
-    const res = resolveBakuStage(count);
-    assert.equal(res.stage.id, expectedId, `count=${count}`);
-    assert.equal(res.stage.level, expectedLevel);
-    assert.equal(res.index, expectedIdx);
-    assert.equal(res.nextStage ? res.nextStage.id : null, nextId);
-    assert.equal(res.remaining, expectedRemaining);
-    assert.equal(res.isMax, isMax);
-    assert.ok(Math.abs(res.progress - expectedProgress) < 1e-9, `progress mismatch for count=${count}`);
-  }
+test('dashboard shows the rolling 7-day contribution count for official sharing', () => {
+  const sharing = { flywheelEnabled: true };
+  const mature = { coverageDays: 7, active7d: 0 };
+  assert.equal(describeContributors(sharing, DEFAULT_FLYWHEEL_URL, null), '暂不可用');
+  assert.equal(describeContributors(sharing, DEFAULT_FLYWHEEL_URL, { coverageDays: 1, active7d: 12 }), '12 台');
+  assert.equal(describeContributors(sharing, DEFAULT_FLYWHEEL_URL, mature), '0 台');
+  assert.equal(describeContributors({ flywheelEnabled: false }, DEFAULT_FLYWHEEL_URL, mature), null);
+  assert.equal(describeContributors(sharing, '', mature), null);
+  assert.equal(describeContributors(sharing, 'https://self-hosted.example', mature), null);
 });

@@ -4,12 +4,10 @@
     el,
     describeRuntimeStatus,
     describeInterceptEntry,
-    resolveBakuStage,
-    getBakuStageIndex,
+    describePageStatus,
   } = window.AntiSlopShared;
 
   let activeXTabId = null;
-  let lastTabSummaryCount = null;
   let lastRenderedState = null;
   const optimisticRemovedKeys = new Set();
   let activeLeaveCount = 0;
@@ -19,35 +17,13 @@
   let toastVersion = 0;
   let tabRecheckTimer = null;
   let companionPetTimer = null;
-  let companionEvolveTimer = null;
-  let acknowledgedStageIndex = -1;
-  let petLineCursor = 0;
 
   function entryKey(entry) {
     return String(entry?.tweetId || `acct_${entry?.matchedHandle || entry?.handle || ''}`);
   }
 
-  function openDashboard(hash = '') {
-    const baseUrl = chrome.runtime.getURL('src/dashboard.html');
-    chrome.tabs.create({ url: hash ? `${baseUrl}#${hash}` : baseUrl });
-  }
-
-  function renderStatusPill(settings, stats, effectiveFlywheelUrl) {
-    const pill = document.getElementById('serverStatusPill');
-    const text = document.getElementById('serverStatusText');
-    const status = describeRuntimeStatus(settings, stats, effectiveFlywheelUrl);
-
-    pill.classList.remove('is-ok', 'is-err', 'is-muted');
-    if (!status.visible) {
-      pill.style.display = 'none';
-      text.textContent = '';
-      return;
-    }
-
-    pill.style.display = '';
-    pill.classList.add(`is-${status.tone}`);
-    pill.title = `${status.detail}（点击打开云端与模型设置）`;
-    text.textContent = status.text;
+  function openDashboard() {
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/dashboard.html') });
   }
 
   async function findTargetXTab() {
@@ -58,13 +34,15 @@
     const active = (await queryTabs({ active: true, currentWindow: true }))[0];
     if (active?.id != null && isX(active.url)) return active;
 
-    const xTabs = await queryTabs({ url: ['https://x.com/*', 'https://twitter.com/*'], currentWindow: true });
-    return xTabs[0] || null;
+    return null;
   }
 
-  async function queryActiveXTab() {
+  async function queryActiveXTab({ inject = true } = {}) {
     const tab = await findTargetXTab();
-    if (!tab || tab.id == null) return null;
+    if (!tab || tab.id == null) {
+      activeXTabId = null;
+      return null;
+    }
     activeXTabId = tab.id;
 
     const ask = () =>
@@ -75,7 +53,7 @@
       });
 
     let summary = await ask();
-    if (!summary && chrome.scripting?.executeScript) {
+    if (!summary && inject && chrome.scripting?.executeScript) {
       try {
         if (chrome.scripting.insertCSS) {
           await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ['src/content.css'] }).catch(() => {});
@@ -87,7 +65,7 @@
         // ignore restricted tab
       }
     }
-    return summary || { ok: true, pageFilteredCount: 0 };
+    return summary || { checkComplete: false };
   }
 
   function openTweetFallback(handle, tweetId) {
@@ -243,12 +221,8 @@
 
   async function refreshTabCountOnly() {
     if (!lastRenderedState?.settings?.enabled) return;
-    const summary = await queryActiveXTab();
-    if (summary && typeof summary.pageFilteredCount === 'number') {
-      lastTabSummaryCount = summary.pageFilteredCount;
-      const pageEl = document.getElementById('pageCountVal');
-      if (pageEl) pageEl.textContent = String(lastTabSummaryCount);
-    }
+    const summary = await queryActiveXTab({ inject: false });
+    renderPageStatus(lastRenderedState?.settings?.enabled, summary, lastRenderedState?.settings);
   }
 
   function scheduleTabCountRecheck() {
@@ -300,7 +274,7 @@
 
     await animateRowsOut(affectedRows);
     if (activeLeaveCount === 0 && lastRenderedState) {
-      renderRecentIntercepted(lastRenderedState.recentIntercepted, lastRenderedState.settings);
+      renderRecentIntercepted(lastRenderedState.recentIntercepted);
       if (pendingRefreshAfterAnim && !undone) {
         pendingRefreshAfterAnim = false;
         refresh();
@@ -319,25 +293,16 @@
     }
   }
 
-  function renderRecentIntercepted(recentIntercepted, settings) {
+  function renderRecentIntercepted(recentIntercepted) {
     const container = document.getElementById('recentList');
     const allItems = Array.isArray(recentIntercepted) ? recentIntercepted : [];
     const remaining = allItems.filter((it) => it && !optimisticRemovedKeys.has(entryKey(it)));
     const visible = remaining.slice(0, 3);
 
-    document.getElementById('recentCount').textContent = remaining.length > 0 ? `(${remaining.length})` : '';
-    const viewAllBtn = document.getElementById('viewAllRecentBtn');
-    if (viewAllBtn) {
-      viewAllBtn.style.display = remaining.length > 0 ? '' : 'none';
-    }
-
     container.innerHTML = '';
 
     if (visible.length === 0) {
-      const emptyMsg = settings?.enabled
-        ? '暂无拦截记录。打开 X 浏览即可自动静默过滤；把扩展图标固定到工具栏，左上角会直接浮现星光计数，悬停或打开弹窗可查看详情。'
-        : '过滤已暂停，开启上方开关即可继续过滤 X 时间线与评论区。';
-      container.appendChild(el('div', { className: 'recent-empty', text: emptyMsg }));
+      container.appendChild(el('div', { className: 'recent-empty', text: '暂无拦截记录' }));
       return;
     }
 
@@ -560,7 +525,14 @@
             ? el('p', {
                 className: 'recent-preview',
                 text: previewText,
+                attrs: { tabindex: '0', role: 'button' },
                 onClick: openOrig,
+                onKeydown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openOrig(e);
+                  }
+                },
               })
             : null,
         ]
@@ -569,70 +541,30 @@
     }
   }
 
-  function updateCompanionState(settings, stats, pageCount) {
-    const btn = document.getElementById('bakuCompanionBtn');
-    const img = document.getElementById('bakuCompanionImg');
-    const nameEl = document.getElementById('bakuStageName');
-    const hintEl = document.getElementById('bakuStageHint');
-    const fillEl = document.getElementById('bakuStageProgressFill');
-    if (!btn || !img) return;
-
-    const enabled = settings?.enabled !== false;
-    btn.classList.toggle('is-paused', !enabled);
-
-    const { stage, index, nextStage, remaining, progress } = resolveBakuStage(stats?.filteredCount || 0);
-    const expectedSrc = `../${stage.asset}`;
-    if (img.getAttribute('src') !== expectedSrc) {
-      img.setAttribute('src', expectedSrc);
-    }
-    img.alt = stage.name;
-
-    if (nameEl) nameEl.textContent = stage.name;
-    if (hintEl) {
+  function renderPageStatus(enabled, summary, settings) {
+    const pageStatus = document.getElementById('pageStatus');
+    const pageSubstatus = document.getElementById('pageSubstatus');
+    const text = describePageStatus(enabled, summary);
+    if (pageStatus.textContent !== text) pageStatus.textContent = text;
+    if (pageSubstatus) {
+      let subText = '仅检查评论区与引用';
       if (!enabled) {
-        hintEl.textContent = '已暂停，开启开关唤醒';
-      } else if (nextStage) {
-        hintEl.textContent = `再吞 ${remaining} 条进入${nextStage.name}`;
-      } else {
-        hintEl.textContent = `终态 · ${stage.tagline}`;
+        subText = '打开右上角开关即可恢复';
+      } else if (settings?.aiScanScope === 'all') {
+        subText = '检查全部时间线与评论区';
+      } else if (!summary) {
+        subText = '仅在 x.com 网页端生效';
       }
+      if (pageSubstatus.textContent !== subText) pageSubstatus.textContent = subText;
     }
-    if (fillEl) {
-      fillEl.style.width = `${Math.round(progress * 100)}%`;
-    }
-
-    if (!enabled) {
-      btn.title = `${stage.name}打盹中，开启右上角开关唤醒`;
-    } else {
-      const pageSummary = typeof pageCount === 'number' && pageCount > 0 ? ` · 本页已吞 ${pageCount} 条` : '';
-      btn.title = `${stage.name}（${stage.enName}）· ${stage.tagline}${pageSummary}（点我摸一摸）`;
-    }
-
-    const persistedSeenIdx = getBakuStageIndex(stats?.lastSeenStageId || '');
-    const effectiveSeenIdx = Math.max(persistedSeenIdx, acknowledgedStageIndex);
-    if (index > effectiveSeenIdx) {
-      acknowledgedStageIndex = index;
-      sendMessage({ type: 'MARK_STAGE_SEEN', payload: { stageId: stage.id } });
-      if (index > 0 && enabled) {
-        if (companionEvolveTimer) clearTimeout(companionEvolveTimer);
-        btn.classList.remove('is-evolved');
-        void btn.offsetWidth;
-        btn.classList.add('is-evolved');
-        companionEvolveTimer = setTimeout(() => {
-          companionEvolveTimer = null;
-          btn.classList.remove('is-evolved');
-        }, 1300);
-        showPopupToast(`静貘已进入「${stage.name}」阶段`);
-      }
-    }
+    if (enabled && summary && !summary.checkComplete) scheduleTabCountRecheck();
   }
 
   function triggerCompanionPet() {
     const btn = document.getElementById('bakuCompanionBtn');
     if (!btn) return;
-    const { stage } = resolveBakuStage(lastRenderedState?.stats?.filteredCount || 0);
     if (lastRenderedState?.settings?.enabled === false) {
-      showPopupToast(`${stage.name}正在打盹，开启右上角开关唤醒`);
+      showPopupToast('静貘正在打盹');
       return;
     }
     if (companionPetTimer) clearTimeout(companionPetTimer);
@@ -643,12 +575,7 @@
       companionPetTimer = null;
       btn.classList.remove('is-petting');
     }, 540);
-    const lines = stage.petLines || [];
-    if (lines.length > 0) {
-      const line = lines[petLineCursor % lines.length];
-      petLineCursor += 1;
-      showPopupToast(line);
-    }
+
   }
 
   async function refresh() {
@@ -661,10 +588,16 @@
       queryActiveXTab(),
     ]);
     if (!state) {
+      const pageStatus = document.getElementById('pageStatus');
+      const pageSubstatus = document.getElementById('pageSubstatus');
+      const enabledToggle = document.getElementById('enabledToggle');
+      if (pageStatus) pageStatus.textContent = '扩展后台暂未响应';
+      if (pageSubstatus) pageSubstatus.textContent = '请刷新 X 页面或重新打开弹窗';
+      if (enabledToggle) enabledToggle.disabled = true;
       const container = document.getElementById('recentList');
       container.innerHTML = '';
       container.appendChild(
-        el('div', { className: 'recent-empty recent-empty-err', text: '扩展后台暂未响应，请刷新 X 页面或重新打开弹窗。' })
+        el('div', { className: 'recent-empty recent-empty-err', text: '暂时无法读取记录' })
       );
       return;
     }
@@ -677,19 +610,13 @@
     const { settings, effectiveFlywheelUrl, recentIntercepted = [], stats } = state;
 
     document.getElementById('enabledToggle').checked = Boolean(settings.enabled);
-    renderStatusPill(settings, stats, effectiveFlywheelUrl);
 
-    if (tabSummary && typeof tabSummary.pageFilteredCount === 'number') {
-      lastTabSummaryCount = tabSummary.pageFilteredCount;
-    }
-    const pageEl = document.getElementById('pageCountVal');
-    pageEl.textContent = settings.enabled
-      ? (lastTabSummaryCount !== null ? String(lastTabSummaryCount) : '-')
-      : '0';
-    document.getElementById('totalCountVal').textContent = String(stats?.filteredCount || 0);
-    updateCompanionState(settings, stats, lastTabSummaryCount);
+    renderPageStatus(settings.enabled, tabSummary, settings);
+    document.getElementById('cloudWarning').hidden =
+      !settings.enabled || describeRuntimeStatus(settings, stats, effectiveFlywheelUrl).tone !== 'err';
+    document.getElementById('bakuCompanionBtn').classList.toggle('is-paused', !settings.enabled);
 
-    renderRecentIntercepted(recentIntercepted, settings);
+    renderRecentIntercepted(recentIntercepted);
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -699,8 +626,6 @@
       refresh();
     });
     document.getElementById('bakuCompanionBtn')?.addEventListener('click', triggerCompanionPet);
-    document.getElementById('serverStatusPill').addEventListener('click', () => openDashboard('cloud'));
-    document.getElementById('viewAllRecentBtn').addEventListener('click', () => openDashboard('feedback'));
     document.getElementById('openDashboardBtn').addEventListener('click', () => openDashboard());
 
     chrome.storage?.onChanged?.addListener((_changes, areaName) => {

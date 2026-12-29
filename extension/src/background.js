@@ -13,7 +13,6 @@ if (typeof importScripts === 'function') {
     shouldQueryAiClassifier,
     classifyWithAi,
     paintToolbarCornerCount,
-    getBakuStageIndex,
   } = rootScope.AntiSlopShared;
 
   const TOOLBAR_ICON_PATHS = {
@@ -90,6 +89,16 @@ if (typeof importScripts === 'function') {
     return Array.from(set);
   }
 
+  function readContributors(health, baseUrl) {
+    const data = health?.contributors;
+    if (baseUrl !== DEFAULT_FLYWHEEL_URL ||
+        !Number.isSafeInteger(data?.active7d) || data.active7d < 0 ||
+        !Number.isSafeInteger(data?.coverageDays) || data.coverageDays < 0 ||
+        typeof data.asOf !== 'string' || !Number.isFinite(Date.parse(data.asOf))) return null;
+    const { active7d, coverageDays, asOf } = data;
+    return { active7d, coverageDays, asOf };
+  }
+
   function buildDefaultStats(prev = {}) {
     return {
       filteredCount: Number(prev.filteredCount || 0),
@@ -103,10 +112,7 @@ if (typeof importScripts === 'function') {
       lastError: prev.lastError || '',
       remoteBlacklistCount: Number(prev.remoteBlacklistCount || 0),
       remoteSlopPostCount: Number(prev.remoteSlopPostCount || 0),
-      lastSeenStageId:
-        typeof prev.lastSeenStageId === 'string' && getBakuStageIndex(prev.lastSeenStageId) >= 0
-          ? prev.lastSeenStageId
-          : '',
+      contributors: prev.contributors || null,
     };
   }
 
@@ -377,6 +383,15 @@ if (typeof importScripts === 'function') {
       }
     }
 
+    async function fetchRemoteHealth(baseUrl, headers) {
+      const res = await fetchImpl(`${baseUrl}/health`, {
+        headers,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res?.ok) throw new Error(`HTTP ${res?.status || 0}`);
+      return res.json();
+    }
+
     async function syncBlacklist({ full = false, includeHealth = false } = {}) {
       const settings = await getSettings();
       const baseUrl = getEffectiveFlywheelUrl(settings);
@@ -406,13 +421,12 @@ if (typeof importScripts === 'function') {
         }
 
         const headers = buildHeaders(settings, false);
-        const [blRes, healthRes] = await Promise.all([
+        const [blRes, health] = await Promise.all([
           fetchImpl(`${baseUrl}/api/v1/blacklist${query}`, { headers }),
-          includeHealth ? fetchImpl(`${baseUrl}/health`, { headers }).catch(() => null) : Promise.resolve(null),
+          includeHealth ? fetchRemoteHealth(baseUrl, headers).catch(() => null) : Promise.resolve(null),
         ]);
         if (!blRes.ok) throw new Error(`HTTP ${blRes.status}`);
         const blData = await blRes.json();
-        const health = healthRes && healthRes.ok ? await healthRes.json() : null;
 
         const incomingHandles = normalizeList(
           (Array.isArray(blData.accounts) ? blData.accounts : []).map((a) => (typeof a === 'string' ? a : a?.handle))
@@ -444,6 +458,7 @@ if (typeof importScripts === 'function') {
             lastSyncAt: new Date().toISOString(),
             lastError: '',
             remoteBlacklistCount: mergedRemote.length,
+            ...(includeHealth ? { contributors: readContributors(health, baseUrl) } : {}),
             ...(health && typeof health.slopPostCount === 'number'
               ? { remoteSlopPostCount: health.slopPostCount }
               : {}),
@@ -467,6 +482,7 @@ if (typeof importScripts === 'function') {
             mode: 'remote_error',
             backendOnline: false,
             lastError: err.message || 'Sync error',
+            ...(includeHealth ? { contributors: null } : {}),
           };
           await setStorage({ [STORAGE_KEYS.STATS]: stats });
           return { ok: false, error: err.message, stats };
@@ -480,27 +496,30 @@ if (typeof importScripts === 'function') {
       if (!baseUrl) {
         return { ok: true, mode: 'local' };
       }
+      let health;
+      let error;
       try {
-        const res = await fetchImpl(`${baseUrl}/health`, { headers: buildHeaders(settings, false) });
-        if (!res || !res.ok) throw new Error(`HTTP ${res?.status || 0}`);
-        const health = await res.json();
-        return withStorageLock(async () => {
-          const prev = await getStorage([STORAGE_KEYS.STATS]);
-          const stats = {
-            ...buildDefaultStats(prev[STORAGE_KEYS.STATS]),
-            mode: 'remote',
-            backendOnline: true,
-            lastError: '',
-            ...(health && typeof health.slopPostCount === 'number'
-              ? { remoteSlopPostCount: health.slopPostCount }
-              : {}),
-          };
-          await setStorage({ [STORAGE_KEYS.STATS]: stats });
-          return { ok: true, mode: 'remote', stats };
-        });
+        health = await fetchRemoteHealth(baseUrl, buildHeaders(settings, false));
       } catch (err) {
-        return { ok: false, error: err?.message || 'Health check error' };
+        error = err?.message || 'Health check error';
       }
+
+      return withStorageLock(async () => {
+        const prev = await getStorage([STORAGE_KEYS.STATS, STORAGE_KEYS.SETTINGS]);
+        if (getEffectiveFlywheelUrl(normalizeSettings(prev[STORAGE_KEYS.SETTINGS])) !== baseUrl) {
+          return { ok: false, error: 'Service address changed' };
+        }
+        const stats = {
+          ...buildDefaultStats(prev[STORAGE_KEYS.STATS]),
+          mode: error ? 'remote_error' : 'remote',
+          backendOnline: !error,
+          lastError: error || '',
+          contributors: readContributors(health, baseUrl),
+          ...(typeof health?.slopPostCount === 'number' ? { remoteSlopPostCount: health.slopPostCount } : {}),
+        };
+        await setStorage({ [STORAGE_KEYS.STATS]: stats });
+        return error ? { ok: false, error, stats } : { ok: true, mode: 'remote', stats };
+      });
     }
 
     function applySlopInterceptionStats(latest, pairs = []) {
@@ -1277,12 +1296,14 @@ if (typeof importScripts === 'function') {
         if (prevBaseUrl !== nextBaseUrl) {
           patch[STORAGE_KEYS.BLACKLIST_CURSOR] = null;
         }
-        if (!nextBaseUrl) {
+        if (!nextBaseUrl || prevBaseUrl !== nextBaseUrl) {
           patch[STORAGE_KEYS.STATS] = {
             ...buildDefaultStats(res[STORAGE_KEYS.STATS]),
-            mode: 'local',
+            mode: nextBaseUrl ? 'remote' : 'local',
             backendOnline: false,
+            lastSyncAt: '',
             lastError: '',
+            contributors: null,
           };
         }
         await setStorage(patch);
@@ -1424,10 +1445,10 @@ if (typeof importScripts === 'function') {
         try {
           await action.setBadgeText({ ...tabScope, text });
           if (text && typeof action.setBadgeBackgroundColor === 'function') {
-            await action.setBadgeBackgroundColor({ ...tabScope, color: '#0F766E' });
+            await action.setBadgeBackgroundColor({ ...tabScope, color: '#1D63DC' });
           }
           if (text && typeof action.setBadgeTextColor === 'function') {
-            await action.setBadgeTextColor({ ...tabScope, color: '#E9F6F2' });
+            await action.setBadgeTextColor({ ...tabScope, color: '#FFFFFF' });
           }
         } catch {
           // ignore
@@ -1598,24 +1619,6 @@ if (typeof importScripts === 'function') {
       };
     }
 
-    async function markStageSeen({ stageId = '' } = {}) {
-      const nextIdx = getBakuStageIndex(stageId);
-      if (nextIdx < 0) {
-        return { ok: false, error: 'Invalid stageId' };
-      }
-      return withStorageLock(async () => {
-        const res = await getStorage([STORAGE_KEYS.STATS]);
-        const stats = buildDefaultStats(res[STORAGE_KEYS.STATS]);
-        const prevIdx = getBakuStageIndex(stats.lastSeenStageId);
-        const updated = nextIdx > prevIdx;
-        if (updated) {
-          stats.lastSeenStageId = stageId;
-          await setStorage({ [STORAGE_KEYS.STATS]: stats });
-        }
-        return { ok: true, lastSeenStageId: stats.lastSeenStageId, updated, stats };
-      });
-    }
-
     const MESSAGE_HANDLERS = {
       GET_STATE: () => getState(),
       GET_CLIENT_SNAPSHOT: () => getClientSnapshot(),
@@ -1635,7 +1638,6 @@ if (typeof importScripts === 'function') {
       REMOVE_WHITELIST: (m) => removeWhitelist(m.handle),
       IMPORT_USER_DATA: (m) => importUserData(m.payload || {}),
       UPDATE_BADGE: (m, sender) => updateBadge(m, sender),
-      MARK_STAGE_SEEN: (m) => markStageSeen(m.payload || m || {}),
     };
 
     function handleMessage(msg = {}, sender = null) {
@@ -1663,7 +1665,6 @@ if (typeof importScripts === 'function') {
       undoWhitelistAccount,
       removeWhitelist,
       importUserData,
-      markStageSeen,
       ensureSyncAlarm,
       clearSyncAlarm,
       reinjectOpenXTabs,
@@ -1685,15 +1686,11 @@ if (typeof importScripts === 'function') {
     });
 
     if (rootScope.chrome.runtime.onInstalled) {
-      rootScope.chrome.runtime.onInstalled.addListener(async (details) => {
+      rootScope.chrome.runtime.onInstalled.addListener(async () => {
         const { settings, effectiveFlywheelUrl } = await controller.getState();
-        const nextSettings =
-          details?.reason === 'update' && settings.syncIntervalMinutes === 5
-            ? { ...settings, syncIntervalMinutes: 15 }
-            : settings;
-        await controller.updateSettings(nextSettings);
-        await controller.syncAllToolbarAppearances(nextSettings);
-        if (effectiveFlywheelUrl) await controller.ensureSyncAlarm(nextSettings.syncIntervalMinutes || 15);
+        await controller.updateSettings(settings);
+        await controller.syncAllToolbarAppearances(settings);
+        if (effectiveFlywheelUrl) await controller.ensureSyncAlarm(settings.syncIntervalMinutes);
         else await controller.clearSyncAlarm();
         await controller.reinjectOpenXTabs();
         controller.syncBlacklist();

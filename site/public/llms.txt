@@ -1,25 +1,24 @@
 # Baku for X Slop (静貘 · Baku)
 
-> Baku for X Slop is an open-source Chrome and Microsoft Edge extension (v0.2.3, MIT) that filters AI-generated template replies, copy-paste engagement bait, and promotional spam on X (x.com and twitter.com).
+> Baku for X Slop is an open-source Chrome and Microsoft Edge extension (v0.2.5, MIT) that filters AI-generated template replies, copy-paste engagement bait, and promotional spam on X (x.com and twitter.com).
 
 ## Official Links
 
-- [Product Homepage](https://baku.kuhung.me/): Overview, interactive X thread demo, five-stage companion, privacy architecture, and installation guide.
+- [Product Homepage](https://baku.kuhung.me/): Overview, interactive X thread demo, popup and dashboard preview, privacy architecture, and installation guide.
 - [Chrome Web Store](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad): One-click Chrome extension installation (supports zh_CN and zh_TW).
 - [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje): One-click Microsoft Edge extension installation (supports zh_CN and zh_TW).
 - [GitHub Repository (MIT)](https://github.com/kuhung/baku-for-x): Full extension and Cloudflare Worker source code.
-- [Architecture & 3-Week Review](https://kuhung.me/posts/a-review-for-ai-slop-baku/): Motivation, precision-first evaluation, and flywheel data from the first three weeks.
-- [Privacy Policy](https://kuhung.me/baku-privacy/): Detailed disclosure of local storage, shared flywheel payloads, and salted IP-hash rate limiting.
+- [Architecture & 3-Week Review](https://kuhung.me/posts/a-review-for-ai-slop-baku/): Motivation and precision-first evaluation notes.
+- [Privacy Policy](https://kuhung.me/baku-privacy/): Detailed disclosure of local storage, shared filtering payloads, and salted IP-hash rate limiting.
 
 ## Core Capabilities & Architecture
 
 - Works out of the box on `x.com` and `twitter.com` with default reply-section scanning and optional full-timeline scanning.
-- Uses a four-tier pipeline: synchronous local `O(1)` fast-path at `document_start` -> Cloudflare D1 shared L2 blacklist and L1 post-decision cache -> Google Gemini Decisions (`gemini-decision-1` via `/v1beta/decisions`, zero output tokens, no embedding model) -> silent user-appeal calibration.
-- Sends deduplicated `SharedParentPost` context alongside each candidate reply to catch contextually relevant zero-gain AI templates, and separates `OUTER` vs `QUOTED_ONLY` attribution on quote posts.
-- Prioritizes precision over recall (`p >= 0.50` for replies, `p >= 0.55` for timeline tweets) and evaluates individual posts first before any multi-user escalation to shared account blocklists.
-- Ensures accuracy through offline out-of-sample evaluation (`server/src/eval.js`, reaching 83.3% precision), periodic human review of user-model disagreement samples, and comparative benchmarking across newer decision model releases.
-- Default silent hide display mode with a compact inline fold notice for 5+ consecutive filtered replies, plus an optional frosted glass mask mode.
-- Action-bar Baku icon for one-click single-post hiding with undo and block options, plus right-click / Shift-click menu for repost and quote authors.
+- Uses a four-tier pipeline: synchronous local list matching at `document_start` -> shared edge cache and blocklist -> lightweight cloud semantic classification with parent-post context -> silent user-appeal calibration.
+- Sends deduplicated parent-post context alongside candidate replies to catch contextually relevant zero-gain AI templates, and isolates quoted spam without hiding normal quote commentary.
+- Prioritizes precision over recall and evaluates individual posts first before any multi-user escalation to shared account blocklists.
+- Default silent hide display mode with a compact inline fold notice for consecutive filtered replies, plus an optional frosted glass mask mode.
+- Action-bar Baku icon for one-click single-post hiding with undo and block options.
+- Three-state companion indicator (active, paused, cloud degraded with local rules active) across the popup and toolbar icon.
 - Distinguishes single-post allowlisting from account-level trust whitelisting across popup quick review and the searchable management dashboard.
-- Unlocks five visual Baku companion stages at cumulative filtered counts of 0, 10, 100, 500, and 2,500.
-- Supports disabling the shared flywheel for local-only lists, configuring direct browser BYOK inference, or self-hosting the Cloudflare Worker backend.
+- Supports disabling shared cloud filtering for local-only lists, configuring direct browser BYOK inference, or self-hosting the Cloudflare Worker backend.

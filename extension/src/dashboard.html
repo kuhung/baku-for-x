@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="description" content="静貘 · Baku 最近拦截记录、账号黑白名单与云端模型设置" />
+  <meta name="description" content="静貘 · Baku 最近拦截记录、账号黑白名单与过滤设置" />
   <title>静貘 · Baku 管理台</title>
   <link rel="icon" type="image/png" href="../icons/icon32.png" />
   <link rel="stylesheet" href="tokens.css" />
@@ -22,18 +22,14 @@
         </button>
         <button type="button" class="nav-btn" data-tab="accounts">
           <span>黑白名单</span>
-          <span class="nav-count" id="navAccountsBadge">0</span>
         </button>
         <button type="button" class="nav-btn" data-tab="cloud">
-          <span>云端与模型</span>
+          <span>设置</span>
         </button>
       </nav>
 
       <div class="topbar-utility">
-        <span class="brand-meta" id="topbarSummary">累计拦截 0 条</span>
-        <button type="button" class="status-pill" id="topbarStatusBtn" style="display: none;" title="查看云端与模型设置">
-          <span id="topbarStatusText"></span>
-        </button>
+        <span class="brand-meta" id="topbarSummary">本机累计拦截 0 条</span>
         <div class="topbar-quick">
           <label class="switch" aria-label="开启过滤" title="开启或暂停过滤">
             <input type="checkbox" id="dashEnabledToggle" role="switch" />
@@ -47,8 +43,7 @@
   <main class="main">
     <section class="section active" id="tab-feedback">
       <div class="page-head">
-        <h2 class="page-title">最近拦截与放行</h2>
-        <p class="page-desc">查看近期被隐藏或遮罩的推文，随时放行单条推文或将账号加入信任白名单；连接飞轮后你的操作会自动静默改进公共名单。</p>
+        <h2 class="page-title">最近拦截</h2>
       </div>
 
       <div class="toolbar">
@@ -67,14 +62,13 @@
     <section class="section" id="tab-accounts">
       <div class="page-head">
         <h2 class="page-title">账号黑白名单</h2>
-        <p class="page-desc">管理拉黑账号与信任白名单，支持导出与导入 JSON 文件备份或共享。</p>
       </div>
 
       <div class="sheet">
         <label class="field-label" for="manualAccountInput">手动添加账号</label>
         <div class="toolbar toolbar-tight">
           <input type="text" class="grow" id="manualAccountInput" placeholder="例如 spam_bot" />
-          <button type="button" class="btn btn-primary" id="manualWhitelistBtn">加入信任白名单</button>
+          <button type="button" class="btn" id="manualWhitelistBtn">加入信任白名单</button>
           <button type="button" class="btn btn-danger" id="manualBlockBtn">拉黑账号</button>
         </div>
         <div id="accountActionMsg" class="feedback-banner" role="status" style="display: none;"></div>
@@ -82,9 +76,9 @@
 
       <div class="list-bar">
         <div class="sub-tabs" id="accountSubTabs">
-          <button type="button" class="sub-tab active" data-acct-tab="effective">生效黑名单 (<span id="cntEffective">0</span>)</button>
+          <button type="button" class="sub-tab active" data-acct-tab="effective">生效黑名单</button>
           <button type="button" class="sub-tab" data-acct-tab="local">本地拉黑 (<span id="cntLocal">0</span>)</button>
-          <button type="button" class="sub-tab" data-acct-tab="remote">云端黑名单 (<span id="cntRemote">0</span>)</button>
+          <button type="button" class="sub-tab" data-acct-tab="remote">云端黑名单</button>
           <button type="button" class="sub-tab" data-acct-tab="whitelist">信任白名单 (<span id="cntWhitelist">0</span>)</button>
         </div>
 
@@ -106,19 +100,32 @@
 
     <section class="section" id="tab-cloud">
       <div class="page-head">
-        <h2 class="page-title">云端与模型</h2>
-        <p class="page-desc">公共飞轮负责实时判帖与增量同步共享黑名单；如需由浏览器直连判别，可在下方单独启用自有接口密钥。</p>
+        <h2 class="page-title">设置</h2>
       </div>
 
       <div class="sheet">
         <div class="rule-row rule-row-top rule-row-pref">
           <div>
-            <label class="rule-name" for="displayModeSelect">推文处理方式</label>
-            <div class="rule-desc">默认直接无痕隐藏命中的 Slop，仅在工具栏和弹窗同步计数；也可改为毛玻璃遮罩。</div>
+            <label class="rule-name" for="scanScopeSelect">过滤范围</label>
+          </div>
+          <div class="select-wrap">
+            <select id="scanScopeSelect" class="pref-select">
+              <option value="replies">仅评论区与引用</option>
+              <option value="all">全部时间线与评论区</option>
+            </select>
+            <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+        <div class="rule-row rule-row-pref">
+          <div>
+            <label class="rule-name" for="displayModeSelect">收起方式</label>
+            <div class="rule-desc">点击提示条可查看原文。</div>
           </div>
           <div class="select-wrap">
             <select id="displayModeSelect" class="pref-select">
-              <option value="hide">无痕隐藏（默认）</option>
+              <option value="hide">折叠提示条（默认）</option>
               <option value="mask">毛玻璃遮罩</option>
             </select>
             <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -129,14 +136,13 @@
 
         <div class="rule-row rule-row-pref">
           <div>
-            <label class="rule-name" for="badgeModeSelect">工具栏图标提示</label>
-            <div class="rule-desc">默认在图标左上黑底安全区直接显示无框霁青数字并点亮鼻尖星光，不遮挡静貘轮廓；也可切换为原生右下角标或纯静默图标。</div>
+            <label class="rule-name" for="badgeModeSelect">工具栏图标</label>
           </div>
           <div class="select-wrap">
             <select id="badgeModeSelect" class="pref-select">
-              <option value="corner">左上星光计数（默认，不遮挡图标）</option>
-              <option value="count">原生右下数字角标</option>
-              <option value="none">纯静默图标（仅弹窗与悬停显示）</option>
+              <option value="corner">显示数字（默认）</option>
+              <option value="count">右下角标</option>
+              <option value="none">仅显示图标</option>
             </select>
             <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -144,91 +150,94 @@
           </div>
         </div>
 
-        <div class="rule-row rule-row-pref">
-          <div>
-            <label class="rule-name" for="scanScopeSelect">实时判帖扫描范围</label>
-            <div class="rule-desc">默认仅扫描评论区与引用以节省配额；开启全站时间线后会同步识别关注流。</div>
-          </div>
-          <div class="select-wrap">
-            <select id="scanScopeSelect" class="pref-select">
-              <option value="replies">仅评论区与引用（推荐省流）</option>
-              <option value="all">全部时间线与评论区</option>
-            </select>
-            <svg class="select-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </div>
-        </div>
         <div id="prefMsg" class="feedback-banner" role="status" style="display: none;"></div>
       </div>
 
       <div class="sheet">
         <div class="rule-row rule-row-top">
           <div>
-            <div class="rule-name">共享飞轮服务</div>
-            <div class="rule-desc">定时增量同步公共黑名单；未启用下方「自有密钥直连」时，新帖判别也由飞轮服务完成。</div>
+            <div class="rule-name">公共过滤服务</div>
+            <div class="rule-desc">浏览时自动参与水帖识别，同步公共黑名单。关闭后仅使用本机名单。</div>
           </div>
-          <label class="switch" aria-label="开启共享飞轮">
-            <input type="checkbox" id="flywheelEnabledToggle" role="switch" />
+          <label class="switch" aria-label="开启公共过滤服务">
+            <input type="checkbox" id="flywheelEnabledToggle" role="switch" disabled />
             <span class="slider"></span>
           </label>
         </div>
 
-        <div id="flywheelDiagWrap" class="diag-wrap" style="display: none;">
-          <div id="flywheelDiagGrid" class="diag-grid"></div>
-          <div id="flywheelDiagEndpoint" class="diag-endpoint"></div>
-        </div>
-
-        <div class="form-grid">
-          <div>
-            <label class="field-label" for="flywheelUrlInput">自定义飞轮服务地址（可选，留空使用默认公共地址）</label>
-            <input type="text" class="full-field" id="flywheelUrlInput" placeholder="https://example.workers.dev" />
+        <dl id="cloudProtectionStats" class="protection-stats" hidden>
+          <div class="protection-stat-item">
+            <dt>云端黑名单账号</dt>
+            <dd id="remoteBlacklistCountVal">0</dd>
           </div>
-          <div>
-            <label class="field-label" for="flywheelTokenInput">私有部署访问令牌（可选，公共服务留空）</label>
-            <input type="password" class="full-field" id="flywheelTokenInput" placeholder="Bearer token" />
+          <div class="protection-stat-item">
+            <dt>云端已识别水帖</dt>
+            <dd id="remoteSlopCountVal">0</dd>
           </div>
-        </div>
-
-        <div class="banner-actions actions-gap">
-          <button type="button" class="btn btn-primary" id="saveFlywheelBtn">保存并同步</button>
-          <button type="button" class="btn" id="syncNowBtn">立即同步名单</button>
-        </div>
-        <div id="flywheelSaveMsg" class="feedback-banner" role="status" style="display: none;"></div>
+        </dl>
+        <dl id="contributorsStat" class="protection-stats" hidden>
+          <div class="protection-stat-item">
+            <dt>近 7 天共同贡献终端</dt>
+            <dd id="contributorsValue" role="status"></dd>
+          </div>
+        </dl>
+        <div id="publicServiceMsg" class="feedback-banner" role="status" style="display: none;"></div>
       </div>
 
-      <div class="sheet">
-        <div class="rule-row rule-row-top">
-          <div>
-            <div class="rule-name">浏览器直连判帖（BYOK，可选）</div>
-            <div class="rule-desc">填入自有接口密钥后，新帖实时判别改由浏览器直连完成；上方「共享飞轮」可保持开启以继续同步公共黑名单。</div>
+      <details class="sheet advanced-details">
+        <summary>高级与自建设置</summary>
+        <div class="advanced-group">
+          <div class="form-grid">
+            <div>
+              <label class="field-label" for="flywheelUrlInput">自定义服务地址（留空使用公共服务）</label>
+              <input type="text" class="full-field" id="flywheelUrlInput" placeholder="https://example.workers.dev" />
+            </div>
+            <div>
+              <label class="field-label" for="flywheelTokenInput">私有部署访问令牌（可选，公共服务留空）</label>
+              <input type="password" class="full-field" id="flywheelTokenInput" placeholder="填写访问令牌" />
+            </div>
           </div>
-          <label class="switch" aria-label="启用浏览器直连模型">
-            <input type="checkbox" id="aiEnabledToggle" role="switch" />
-            <span class="slider"></span>
-          </label>
+
+          <div class="banner-actions actions-gap">
+            <button type="button" class="btn btn-primary" id="saveFlywheelBtn">保存并同步</button>
+            <button type="button" class="btn" id="syncNowBtn">立即同步名单</button>
+          </div>
+          <div id="flywheelSaveMsg" class="feedback-banner" role="status" style="display: none;"></div>
         </div>
 
-        <div class="form-grid">
-          <div>
-            <label class="field-label" for="aiApiKeyInput">接口密钥 API Key（仅保存在本机浏览器）</label>
-            <input type="password" class="full-field" id="aiApiKeyInput" placeholder="粘贴接口密钥" />
+        <div class="advanced-group">
+          <div class="rule-row rule-row-top">
+            <div>
+              <div class="rule-name">浏览器直连自定义模型</div>
+              <div class="rule-desc">开启后由你配置的模型识别新帖。</div>
+            </div>
+            <label class="switch" aria-label="启用浏览器直连模型">
+              <input type="checkbox" id="aiEnabledToggle" role="switch" />
+              <span class="slider"></span>
+            </label>
           </div>
-          <div>
-            <label class="field-label" for="aiBaseUrlInput">自定义判别接口地址（可选，留空使用默认地址）</label>
-            <input type="text" class="full-field" id="aiBaseUrlInput" placeholder="https://api.example.com/v1/decisions" />
-          </div>
-          <div>
-            <label class="field-label" for="aiModelInput">自定义模型标识（可选，留空使用默认模型）</label>
-            <input type="text" class="full-field" id="aiModelInput" placeholder="model-id" />
-          </div>
-        </div>
 
-        <div class="banner-actions actions-gap">
-          <button type="button" class="btn" id="saveAiBtn">保存直连设置</button>
+          <div class="form-grid">
+            <div>
+              <label class="field-label" for="aiApiKeyInput">接口密钥 API Key（仅保存在本机浏览器）</label>
+              <input type="password" class="full-field" id="aiApiKeyInput" placeholder="粘贴接口密钥" />
+            </div>
+            <div>
+              <label class="field-label" for="aiBaseUrlInput">接口地址（可选，留空使用默认地址）</label>
+              <input type="text" class="full-field" id="aiBaseUrlInput" placeholder="https://api.example.com/v1/decisions" />
+            </div>
+            <div>
+              <label class="field-label" for="aiModelInput">模型标识（可选，留空使用默认模型）</label>
+              <input type="text" class="full-field" id="aiModelInput" placeholder="model-id" />
+            </div>
+          </div>
+
+          <div class="banner-actions actions-gap">
+            <button type="button" class="btn" id="saveAiBtn">保存直连设置</button>
+          </div>
+          <div id="aiSaveMsg" class="feedback-banner" role="status" style="display: none;"></div>
         </div>
-        <div id="aiSaveMsg" class="feedback-banner" role="status" style="display: none;"></div>
-      </div>
+      </details>
     </section>
   </main>
 

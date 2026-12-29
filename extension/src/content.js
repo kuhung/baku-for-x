@@ -64,6 +64,8 @@
   const userExpandedTweetIds = new Set();
   const streakRevealedTweetIds = new Set();
   const pageFilteredTweetIds = new Set();
+  const activeAiBatches = new Set();
+  let hasCompletedScan = false;
   const activeStabilizeCleanups = new Set();
 
   let pendingQueue = new Map();
@@ -780,11 +782,9 @@
     if (latest.tweetId) {
       const idStr = String(latest.tweetId);
       userExpandedTweetIds.delete(idStr);
-      pageFilteredTweetIds.add(idStr);
       localLists.blockedTweetsSet.add(idStr);
       localLists.allowedTweetsSet.delete(idStr);
       clearLocalVerdict({ tweetId: idStr });
-      syncBadgeCount();
     }
 
     const decision = {
@@ -870,11 +870,6 @@
         },
       },
       [
-        el('div', { className: 'antislop-eat-sparkles' }, [
-          el('span', { className: 'antislop-eat-sparkle is-s1' }),
-          el('span', { className: 'antislop-eat-sparkle is-s2' }),
-          el('span', { className: 'antislop-eat-sparkle is-s3' }),
-        ]),
         el('div', {
           className: 'antislop-eat-sprite',
           style: { backgroundImage: `url("${ASSET_URLS.eatSprite}")` },
@@ -1021,7 +1016,7 @@
         const opts = [];
         if (item?.tweetId) {
           opts.push({
-            label: '仅这条',
+            label: '放行此条',
             sub: '只放行这一条推文',
             onClick: () => triggerAllowSingleTweet(articleEl, item),
           });
@@ -1045,6 +1040,7 @@
   function renderExpandedArticle(articleEl, item, result, fingerprint, renderedKey = '') {
     restoreArticle(articleEl);
     articleEl.setAttribute('data-antislop-state', 'expanded');
+    if (pageFilteredTweetIds.delete(item?.tweetId)) syncBadgeCount();
     if (renderedKey) {
       processedArticles.set(articleEl, {
         fingerprint: fingerprint || computeFingerprint(item),
@@ -1120,7 +1116,7 @@
           targetHandle ? el('span', { className: 'antislop-mask-handle', text: `@${targetHandle}` }) : null,
         ]),
         el('div', { className: 'antislop-mask-actions' }, [
-          el('button', { type: 'button', className: 'antislop-btn', text: '展开', onClick: expandArticle }),
+          el('button', { type: 'button', className: 'antislop-btn', text: '临时查看', onClick: expandArticle }),
           ...createRecoveryButtons(articleEl, item, result, targetHandle),
         ]),
       ]
@@ -1198,12 +1194,9 @@
       return;
     }
 
-    if (item?.tweetId) {
-      pageFilteredTweetIds.add(item.tweetId);
-      syncBadgeCount();
-    }
-
+    if (!articleEl.isConnected) return;
     if (existing?.renderedKey === nextRenderedKey && isRenderedDomIntact(articleEl, nextRenderedKey, item)) {
+      confirmPageInterception(articleEl, item);
       processedArticles.set(articleEl, { fingerprint: fp, item, result, renderedKey: nextRenderedKey });
       return;
     }
@@ -1221,6 +1214,16 @@
     } else {
       renderMaskedArticle(articleEl, item, result, fp, { animate });
     }
+    confirmPageInterception(articleEl, item);
+  }
+
+  function confirmPageInterception(articleEl, item) {
+    if (!item?.tweetId || !articleEl.isConnected) return;
+    const state = articleEl.getAttribute('data-antislop-state');
+    if (state === 'hidden' || (state === 'masked' && articleEl.querySelector(':scope > .antislop-mask-overlay'))) {
+      pageFilteredTweetIds.add(item.tweetId);
+      syncBadgeCount();
+    }
   }
 
   function collapseArticleSmoothly(articleEl, item, result, fingerprint, startHeight) {
@@ -1233,11 +1236,6 @@
       result,
       renderedKey: 'hidden',
     });
-    if (item?.tweetId) {
-      pageFilteredTweetIds.add(item.tweetId);
-      syncBadgeCount();
-    }
-
     const h = Math.max(24, Math.round(Number(startHeight) || 0));
     articleEl.style.maxHeight = `${h}px`;
     articleEl.setAttribute('data-antislop-state', 'collapsing');
@@ -1260,12 +1258,13 @@
       articleEl.classList.remove('antislop-auto-collapsing');
       articleEl.style.maxHeight = '';
       articleEl.setAttribute('data-antislop-state', 'hidden');
+      confirmPageInterception(articleEl, item);
       updateHiddenStreakIndicators();
     }, AUTO_COLLAPSE_MS);
   }
 
   function updateHiddenStreakIndicators() {
-    if (!currentSettings.enabled || !getFocalTweetId()) {
+    if (!currentSettings.enabled) {
       document.querySelectorAll('.antislop-streak-bar').forEach((n) => n.remove());
       return;
     }
@@ -1273,10 +1272,7 @@
     const desired = new Map();
     let streak = [];
     const flushStreak = () => {
-      if (streak.length < 5) {
-        streak = [];
-        return;
-      }
+      if (!streak.length) return;
       const run = streak.slice();
       streak = [];
       const lastCell = run[run.length - 1].cell;
@@ -1308,6 +1304,12 @@
       }
       if (existingBar) existingBar.remove();
 
+      const singleArticle = run.length === 1 ? run[0].article : null;
+      const single = singleArticle && processedArticles.get(singleArticle);
+      const targetHandle = single && normalizeHandle(single.result.matchedHandle || single.item.handle);
+      const recoveryButtons = single
+        ? createRecoveryButtons(singleArticle, single.item, single.result, targetHandle)
+        : [];
       const bar = el(
         'div',
         {
@@ -1315,24 +1317,25 @@
           attrs: { 'data-antislop-ui': '1', 'data-antislop-streak-key': key },
         },
         [
-          el('span', { className: 'antislop-streak-text', text: `静貘已静默收起 ${run.length} 条 Slop 回复` }),
+          el('span', { className: 'antislop-streak-text', text: `已收起 ${run.length} 条` }),
           el('button', {
             type: 'button',
             className: 'antislop-btn',
-            text: '临时切换遮罩查看',
+            text: '临时查看',
             onClick: (e) => {
               e.preventDefault();
               e.stopPropagation();
               for (const entry of run) {
                 const meta = processedArticles.get(entry.article);
-                if (meta?.item?.tweetId) {
-                  streakRevealedTweetIds.add(meta.item.tweetId);
+                if (meta?.item?.tweetId && entry.article.isConnected && entry.article.getAttribute('data-antislop-state') === 'hidden') {
+                  userExpandedTweetIds.add(meta.item.tweetId);
                   applyDecision(entry.article, meta.item, meta.result, meta.fingerprint, { animate: false });
                 }
               }
               updateHiddenStreakIndicators();
             },
           }),
+          ...recoveryButtons,
         ]
       );
       lastCell.insertBefore(bar, lastCell.firstChild);
@@ -1623,8 +1626,10 @@
 
     const batchEntries = Array.from(pendingQueue.values());
     pendingQueue.clear();
+    activeAiBatches.add(batchEntries);
     const resp = await sendMessage({ type: 'CLASSIFY_BATCH', items: batchEntries.map((e) => e.item) });
-    if (!currentSettings.enabled) return;
+    if (handleRouteChangeIfNeeded()) scheduleScan();
+    if (!activeAiBatches.delete(batchEntries) || !currentSettings.enabled) return;
 
     const results = Array.isArray(resp?.results) ? resp.results : [];
     const newlyCaughtAccounts = new Set();
@@ -1633,18 +1638,27 @@
     const slopArticleSet = new Set();
 
     for (const entry of batchEntries) {
-      const match = results.find((r) => r && r.tweetId === entry.item.tweetId) || {
+      let match = results.find((r) => r && r.tweetId === entry.item.tweetId) || {
         tweetId: entry.item.tweetId,
         verdict: 'ALLOW',
         scope: 'TWEET',
         source: 'allow',
       };
 
+      const local = evaluateLocalRules(entry.item, localLists);
+      if (local.source !== 'allow') {
+        match = local;
+      } else if (localLists.whitelistSet.has(normalizeHandle(match.matchedHandle))) {
+        match = { ...match, verdict: 'ALLOW', scope: 'TWEET', source: 'whitelist' };
+      }
+
       if (
         match.source &&
         match.source !== 'ai_fallback_allow' &&
         match.source !== 'rate_limited_allow' &&
-        match.source !== 'disabled'
+        match.source !== 'disabled' &&
+        local.source === 'allow' &&
+        match.source !== 'whitelist'
       ) {
         writeLocalVerdict(entry.item.tweetId, match);
       }
@@ -1713,7 +1727,13 @@
     if (curPath === lastPathname) return false;
     lastPathname = curPath;
     resetDetailPageContext();
+    hasCompletedScan = false;
+    pendingQueue.clear();
+    activeAiBatches.clear();
     pageFilteredTweetIds.clear();
+    userExpandedTweetIds.clear();
+    document.querySelectorAll('article[data-antislop-state="collapsing"], article[data-antislop-state="eating"]')
+      .forEach(restoreArticle);
     streakRevealedTweetIds.clear();
     closeFloatingMenu();
     syncBadgeCount();
@@ -1918,9 +1938,15 @@
 
     const fingerprint = computeFingerprint(item);
     if (!reapplyOnly && !forceReprocess && existing && existing.fingerprint === fingerprint) {
-      if (existing.renderedKey === 'allow' && !isRenderedDomIntact(articleEl, 'allow', item)) {
-        ensureReportButton(articleEl, item);
+      if (isRenderedDomIntact(articleEl, existing.renderedKey, item)) {
+        confirmPageInterception(articleEl, item);
+        return { changedVisibility: false };
       }
+      if (existing.renderedKey === 'allow') {
+        ensureReportButton(articleEl, item);
+        return { changedVisibility: false };
+      }
+      applyDecision(articleEl, item, existing.result, fingerprint, { animate: false });
       return { changedVisibility: false };
     }
 
@@ -1977,6 +2003,8 @@
 
     if (!currentSettings.enabled) {
       pendingQueue.clear();
+      activeAiBatches.clear();
+      hasCompletedScan = false;
       if (flushTimer) {
         clearTimeout(flushTimer);
         flushTimer = null;
@@ -1991,6 +2019,10 @@
     }
 
     if (!localRulesReady) return;
+    if (scanTimer) {
+      clearTimeout(scanTimer);
+      scanTimer = null;
+    }
 
     const articles = Array.from(document.querySelectorAll(ARTICLE_SELECTOR));
     const pageCtx = resolvePageContext(articles);
@@ -2004,6 +2036,7 @@
       });
     }
 
+    hasCompletedScan = true;
     syncBadgeCount();
     updateHiddenStreakIndicators();
   }
@@ -2023,7 +2056,13 @@
   }
 
   function getTabSummaryPayload() {
-    return { ok: true, pageFilteredCount: pageFilteredTweetIds.size };
+    if (handleRouteChangeIfNeeded()) scheduleScan();
+    const pageFilteredCount = pageFilteredTweetIds.size;
+    const checkComplete = hasCompletedScan && !scanTimer && pendingQueue.size === 0 && activeAiBatches.size === 0 &&
+      !document.querySelector(
+        'article[data-antislop-state="collapsing"], article[data-antislop-state="eating"]'
+      );
+    return { ok: true, pageFilteredCount, checkComplete };
   }
 
   function peekTweetInPage(tweetId) {
@@ -2098,6 +2137,8 @@
         effectiveFlywheelUrl = nextUrl;
 
         if (aiConfigChanged) {
+          pendingQueue.clear();
+          activeAiBatches.clear();
           localVerdictCache.clear();
           needsFullScan = true;
         } else if (reEnabled || disabledNow) {
@@ -2152,7 +2193,7 @@
     }
 
     const observer = new MutationObserver((mutations) => {
-      handleRouteChangeIfNeeded();
+      if (handleRouteChangeIfNeeded()) scheduleScan();
       if (!bodyThemeObserver && document.body) {
         attachBodyThemeObserver();
       }
@@ -2198,10 +2239,13 @@
         }
         if (pageCtx.newlyFoundFocal || pageCtx.newlyFoundDiscoverMore) {
           scanTweets(true);
-        } else if (anyVisibilityChanged && getFocalTweetId()) {
+        } else if (anyVisibilityChanged || document.querySelector('.antislop-streak-bar')) {
           updateHiddenStreakIndicators();
         }
       } else {
+        if (hasExternal && document.querySelector('.antislop-streak-bar')) {
+          updateHiddenStreakIndicators();
+        }
         if (
           addedNonArticleNode &&
           localRulesReady &&

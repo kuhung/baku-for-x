@@ -3,8 +3,8 @@
  * - 自动收起：命中的回复直接隐藏；连续收起 5 条及以上，原地留一行折叠提示条。
  * - 一击吞帖：推文操作栏末尾的 19px 静貘图标；单击播 6 帧吞噬动画，推文收起，底部 Toast。
  * - 误拦放行：毛玻璃遮罩模式，推文压到 64px、内容模糊，上面「Slop @账号」+「展开」「不是 Slop」。
- * 放在首页的霁青色带里：左边「开启前 / 开启静貘」和三步，右边 X 页面（不画浏览器外框）。
- * 点击不跳：X 页面高度固定，变化都在里面；Toast 和菜单浮在上面；三步的说明一直都在，选中只换底色。
+ * 放在首页白底演示区里：左边「开启前 / 开启静貘」和三步，右边 X 页面（不画浏览器外框）。
+ * 点击不跳：X 页面高度固定，变化都在里面；Toast 和菜单浮在上面；三步的说明一直都在，选中只换文字样式。
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -205,7 +205,7 @@ export default function ThreadDemo({ compact = false }: { compact?: boolean }) {
             aria-checked={active}
             onClick={() => setEnabled(o.on)}
             className={`h-10 rounded-full px-5 text-[15px] font-semibold transition-colors ${
-              active ? 'bg-pill text-ink' : 'text-field-muted hover:text-ink'
+              active ? 'bg-accent text-white shadow-xs' : 'border border-rule bg-page text-muted hover:text-ink'
             }`}
           >
             {o.label}
@@ -215,7 +215,7 @@ export default function ThreadDemo({ compact = false }: { compact?: boolean }) {
     </div>
   )
 
-  /* 工具栏图标：左上角纯黑安全区里的亮霁青计数，关闭时灰掉 */
+  /* 工具栏图标：左上角安全区里的强调蓝计数，关闭时灰掉 */
   const toolbar = (
     <p role="status" className="flex items-center gap-3 text-[15px] font-semibold text-field-muted">
       <span className="tabular-nums">本页已收起 {count} 条</span>
@@ -240,7 +240,7 @@ export default function ThreadDemo({ compact = false }: { compact?: boolean }) {
   )
 
   const xPage = (
-    <div className={`relative overflow-hidden rounded-[20px] bg-x-bg font-x text-x-ink shadow-2xl ${compact ? 'h-[460px]' : 'h-[580px]'}`}>
+    <div className="relative h-[480px] overflow-hidden rounded-xl bg-x-bg font-x text-x-ink md:h-[580px]">
       <div className="flex h-full">
         {/* X 左侧图标栏 */}
         <nav aria-hidden className="hidden w-[60px] shrink-0 flex-col items-center gap-5 pt-4 sm:flex">
@@ -252,7 +252,7 @@ export default function ThreadDemo({ compact = false }: { compact?: boolean }) {
           <User size={22} />
         </nav>
 
-        <div ref={scroller} data-scroller className="relative h-full min-w-0 flex-1 overflow-y-auto border-x-line pb-40 sm:border-l">
+        <div ref={scroller} data-scroller className="relative h-full min-w-0 flex-1 overflow-y-auto pb-40">
           {/* 顶栏 */}
           <div className="sticky top-0 z-[1] flex h-[50px] items-center gap-6 bg-x-bg/85 px-4 backdrop-blur">
             <ArrowLeft size={19} />
@@ -302,7 +302,7 @@ export default function ThreadDemo({ compact = false }: { compact?: boolean }) {
         <div
           key={toast.key}
           role="status"
-          className="toast-in absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-[10px] border border-x-ink/20 bg-x-toast py-2 pr-3 pl-2 text-[13px] font-medium whitespace-nowrap text-x-toast-ink shadow-lg"
+          className="toast-in absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-[10px] border border-x-ink/20 bg-x-toast py-2 pr-3 pl-2 text-[13px] font-medium text-x-toast-ink shadow-lg"
         >
           <img src={ASSET.toastMunch} alt="" width={28} height={28} className="h-7 w-7" />
           <span>{toast.text}</span>
@@ -327,38 +327,26 @@ export default function ThreadDemo({ compact = false }: { compact?: boolean }) {
     </div>
   )
 
-  if (compact) {
-    return (
-      <div className="flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-3">
-          {toggle}
-          {toolbar}
-        </div>
-        {xPage}
-      </div>
-    )
-  }
-
   return (
-    <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-center gap-16">
-      <div>
-        <h2 className="text-[42px] leading-[1.12] font-semibold tracking-[-0.02em]">拨一下，水帖就没了。</h2>
-        <div className="mt-8">{toggle}</div>
-        <ol className="mt-8 flex flex-col gap-1.5">
+    <div className="grid grid-cols-1 items-center gap-8 md:gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div className="min-w-0">
+        <h2 className="text-[32px] leading-[1.12] font-semibold tracking-[-0.02em] md:text-[42px]">试试静貘</h2>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 lg:mt-8">{toggle}</div>
+        <ol className="mt-6 grid grid-cols-3 gap-x-2 sm:gap-x-6 lg:mt-8 lg:grid-cols-1">
           {STEPS.map((s) => {
             const active = s.id === step
             return (
-              <li key={s.id}>
+              <li key={s.id} className="min-w-0">
                 <button
                   type="button"
                   aria-pressed={active}
                   onClick={() => pickStep(s.id)}
-                  className={`w-full rounded-[20px] px-5 py-4 text-left transition-colors ${
-                    active ? 'bg-pill' : 'hover:bg-pill/35'
+                  className={`w-full py-3 text-left transition-colors md:py-4 ${
+                    active ? 'text-accent' : 'text-ink hover:text-accent'
                   }`}
                 >
-                  <span className="block text-[20px] font-semibold text-ink">{s.title}</span>
-                  <span className={`mt-1 block text-[15px] leading-relaxed text-pretty ${active ? 'text-muted' : 'text-field-muted'}`}>
+                  <span className={`block text-[16px] font-semibold md:text-[20px] ${active ? 'underline underline-offset-4' : ''}`}>{s.title}</span>
+                  <span className="mt-2 hidden text-[14px] leading-relaxed text-pretty text-field-muted sm:block md:text-[15px]">
                     {s.body}
                   </span>
                 </button>
@@ -448,6 +436,7 @@ function ReplyRow({
   return (
     <div
       data-anchor={`row-${reply.id}`}
+      {...(hidden ? ({ inert: '' } as Record<string, string>) : {})}
       className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
         hidden ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
       }`}
@@ -495,7 +484,7 @@ function ReplyRow({
                       type="button"
                       onClick={onEat}
                       disabled={!enabled}
-                      title="喂给静貘：单击吞掉这条，右键更多选项"
+                      title="喂给静貘：单击吞掉这条"
                       className={`group relative -mr-1.5 flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-x-mint/12 disabled:cursor-not-allowed disabled:opacity-40 ${
                         hint ? 'bg-x-mint/12 ring-2 ring-x-mint/35' : ''
                       }`}
@@ -511,11 +500,6 @@ function ReplyRow({
 
           {eating && (
             <div className="pointer-events-none absolute right-2 bottom-0 flex items-center">
-              <span className="relative h-8 w-16">
-                <i className="sparkle" style={{ left: 2, top: 6, animationDelay: '20ms' }} />
-                <i className="sparkle" style={{ left: 16, top: 18, width: 7, height: 7, animationDelay: '70ms' }} />
-                <i className="sparkle" style={{ left: 30, top: 8, animationDelay: '110ms' }} />
-              </span>
               <span className="baku-eat" style={{ backgroundImage: `url(${ASSET.eatSprite})` }} />
             </div>
           )}
@@ -611,9 +595,9 @@ function MenuItem({ title, body, onClick }: { title: string; body: string; onCli
 }
 
 const STEPS: { id: Step; title: string; body: string }[] = [
-  { id: 'auto', title: '自动收起', body: '水帖直接消失，连着收起 5 条以上会留一行提示。点「开启前」看看原来的样子。' },
-  { id: 'eat', title: '一击吞帖', body: '漏网的，点推文右下角的静貘图标吞掉，5 秒内可以撤销。' },
-  { id: 'allow', title: '误拦放行', body: '想核对时换成毛玻璃遮罩。点「不是 Slop」，只放行这一条，或信任整个账号。' },
+  { id: 'auto', title: '自动收起', body: '点「开启前」，对比过滤前后的回复。' },
+  { id: 'eat', title: '一击吞帖', body: '点回复右下角的静貘图标收起这条，也可以撤销。' },
+  { id: 'allow', title: '误拦放行', body: '点「不是 Slop」，放行这一条或信任账号。' },
 ]
 
 // 典型的三类水帖：AI 模板回复、复制式捧场、推广引流（含蓝标批量号）

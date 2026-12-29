@@ -1,6 +1,6 @@
 {
   "name": "baku-for-x",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -15,7 +15,7 @@
   "scripts": {
     "start": "node server/src/index.js",
     "dev": "node --watch server/src/index.js",
-    "test": "node --test server/test/*.test.js extension/test/*.test.js",
+    "test": "node --test server/test/*.test.js worker/test/*.test.js extension/test/*.test.js",
     "eval": "node server/src/eval.js",
     "logs": "node server/src/eval.js --remote --logs",
     "pack": "node scripts/pack.mjs",

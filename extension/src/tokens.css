@@ -1,54 +1,35 @@
-/* Baku palette 2026-12-03. Dark by default, independent of OS.
- * Explicit data-baku-theme="light" retains the supplied light palette.
- * X controls follow their host theme in content.css. */
-
 :root {
-  color-scheme: dark;
-
-  /* 底色层级：页面 → 卡片；凹槽、按下用 paper-2 / paper-3 */
-  --color-paper: #0f1716;
-  --color-cotton: #18211f;
-  --color-paper-active: #3a4d48;
-  --color-paper-2: #22302d;
-  --color-paper-3: #2c3c38;
-
-  /* 文字 */
-  --color-ink: #e9f6f2;
-  --color-ink-2: #c9dbd6;
-  --color-muted: #9db3ae;
-
-  /* 线条：全部透明，不画线 */
-  --color-rule: transparent;
-  --color-rule-2: transparent;
-
-  /* 深色实心块（主按钮）和上面的字 */
-  --color-board: #e9f6f2;
-  --color-board-type: #0f1716;
-  --color-knob: #e9f6f2;
-
-  /* 强调色：当文字用的霁青（在浅底上对比度够） */
-  --color-accent: #7ee3d3;
-  --color-paid: #7ee3d3;
-  --color-paid-soft: rgb(94 194 178 / 0.18);
-
-  --color-error: #ff9b8f;
-  --color-error-soft: #3a2220;
-  --color-focus: #e9f6f2;
-
-  /* 新增 */
-  --color-hover: #1c2826;          /* 行、按钮悬停 */
-  --color-field: #5ec2b2;          /* 霁青品牌块（弹窗主卡），上面用深色字 */
-  --color-field-ink: #0f2e29;
-  --color-field-muted: #1a4740;
-  --color-warn: #f5c272;           /* 飞轮连不上之类的提示 */
-  --color-warn-soft: #36291a;
-  --color-ok: #7ee3d3;             /* 在线圆点、撤销 */
-  --color-glow: #53e5ce;           /* 工具栏图标上的星光计数 */
+  color-scheme: light;
+  --color-paper: #F5F5F7;
+  --color-cotton: #FFFFFF;
+  --color-paper-2: #F0F2F5;
+  --color-paper-3: #E5E7EB;
+  --color-ink: #1A1A1A;
+  --color-ink-2: #4B5563;
+  --color-muted: #61656E;
+  --color-rule: #E5E7EB;
+  --color-rule-2: #D1D5DB;
+  --color-board: #1D63DC;
+  --color-board-type: #FFFFFF;
+  --color-knob: #FFFFFF;
+  --color-switch-off: #8B93A1;
+  --color-switch-off-border: #6B7280;
+  --color-accent: #1D63DC;
+  --color-accent-soft: #EAF1FF;
+  --color-paid: #15803D;
+  --color-paid-soft: #DCFCE7;
+  --color-error: #C92A2A;
+  --color-error-soft: #FFF5F5;
+  --color-focus: #1D63DC;
+  --color-hover: #E5E7EB;
+  --color-hover-subtle: rgb(26 26 26 / 0.05);
+  --color-warn: #B45309;
+  --color-warn-soft: #FFFBEB;
 
   --font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-body: var(--font-display);
   --font-outlier: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --radius-card: 8px;
+  --radius-card: 10px;
   --radius-input: 6px;
   --radius-pill: 999px;
   --space-3xs: 2px;
@@ -62,37 +43,32 @@
   --dur-short: 200ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --edge-stock: 0 0 0 1px var(--color-rule);
-  --press-groove: 0 0 0 1px var(--color-rule);
 }
 
-
-:root[data-baku-theme="light"] {
-  color-scheme: light;
-  --color-paper: #e9f6f2;
-  --color-cotton: #fbfefd;
-  --color-paper-active: #fbfefd;
-  --color-paper-2: #d5ece5;
-  --color-paper-3: #c9e4dc;
-  --color-ink: #0f2e29;
-  --color-ink-2: #23433d;
-  --color-muted: #4a6660;
-  --color-rule: transparent;
-  --color-rule-2: transparent;
-  --color-board: #0f2e29;
-  --color-board-type: #e9f6f2;
-  --color-knob: #fbfefd;
-  --color-accent: #0f766e;
-  --color-paid: #0f766e;
-  --color-paid-soft: rgb(94 194 178 / 0.22);
-  --color-error: #b42318;
-  --color-error-soft: #fbe4e1;
-  --color-focus: #0f2e29;
-  --color-hover: #dff1ec;
-  --color-field: #5ec2b2;
-  --color-field-ink: #0f2e29;
-  --color-field-muted: #1a4740;
-  --color-warn: #8a4b00;
-  --color-warn-soft: #fbedd5;
-  --color-ok: #0f766e;
-  --color-glow: #53e5ce;
+:root[data-baku-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #14161A;
+  --color-cotton: #1E2127;
+  --color-paper-2: #282C34;
+  --color-paper-3: #343A44;
+  --color-ink: #F2F4F8;
+  --color-ink-2: #D2D7DF;
+  --color-muted: #AAB3C1;
+  --color-rule: #343A44;
+  --color-rule-2: #48505C;
+  --color-board: #9AB8FF;
+  --color-board-type: #161A22;
+  --color-switch-off: #48505C;
+  --color-switch-off-border: #6B7280;
+  --color-accent: #9AB8FF;
+  --color-accent-soft: #1E2D4A;
+  --color-paid: #6EE7B7;
+  --color-paid-soft: #17322A;
+  --color-error: #FFABA2;
+  --color-error-soft: #422827;
+  --color-focus: #9AB8FF;
+  --color-hover: #282C34;
+  --color-hover-subtle: rgb(255 255 255 / 0.08);
+  --color-warn: #FFCA87;
+  --color-warn-soft: #3D2E21;
 }

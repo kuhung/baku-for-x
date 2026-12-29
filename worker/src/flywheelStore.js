@@ -1,5 +1,25 @@
 export const VALID_HANDLE_RE = /^[a-z0-9_]{1,30}$/;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const CONTRIBUTOR_WINDOW_DAYS = 7;
+
+function shanghaiDay(at, daysOffset = 0) {
+  return new Date(at + SHANGHAI_OFFSET_MS + daysOffset * DAY_MS).toISOString().slice(0, 10);
+}
+
+const CONTRIBUTOR_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS client_activity_daily (
+    usage_day TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    PRIMARY KEY (usage_day, client_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS contributor_tracking (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    coverage_start_day TEXT NOT NULL
+  )`,
+];
+
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS post_decisions (
     tweet_id TEXT PRIMARY KEY,
@@ -199,6 +219,13 @@ function sanitizeClientId(raw) {
   return s ? s.slice(0, 128) : 'anonymous';
 }
 
+function contributionClientId(raw) {
+  const id = typeof raw === 'string' ? raw.trim() : '';
+  if (!/^[a-z0-9][a-z0-9_.:-]{0,127}$/i.test(id)) return '';
+  const placeholder = /^(?:ext[-_.:]?)?(?:anonymous|test(?:ing)?|dev(?:elopment)?|debug|mock|dummy|example|placeholder|localhost)(?:$|[-_.:])/i;
+  return placeholder.test(id) ? '' : id;
+}
+
 function sanitizeText(raw, maxLen = 600) {
   return typeof raw === 'string' ? raw.trim().slice(0, maxLen) : '';
 }
@@ -252,6 +279,7 @@ export class FlywheelStore {
     this.statsCacheTtlMs = parseIntOption(options.statsCacheTtlMs, 60000, 0);
     this._statsCache = null;
     this._schemaPromise = null;
+    this._contributorSchemaPromise = null;
   }
 
   _invalidateStatsCache() {
@@ -881,24 +909,98 @@ export class FlywheelStore {
     return { version: currentVersion, updatedAt, incremental: true, accounts, removed };
   }
 
+  async _ensureContributorSchema() {
+    if (!this.autoInitSchema) return;
+    if (!this._contributorSchemaPromise) {
+      this._contributorSchemaPromise = this.db
+        .batch(CONTRIBUTOR_SCHEMA.map((sql) => this.db.prepare(sql)))
+        .catch((err) => {
+          this._contributorSchemaPromise = null;
+          throw err;
+        });
+    }
+    return this._contributorSchemaPromise;
+  }
+
+  _startContributorTracking(day) {
+    return this.db.prepare(
+      'INSERT OR IGNORE INTO contributor_tracking (id, coverage_start_day) VALUES (1, ?)'
+    ).bind(day);
+  }
+
+  async recordContributorActivity(rawClientId, receivedAt = Date.now()) {
+    const clientId = contributionClientId(rawClientId);
+    if (!clientId) return;
+
+    await this._ensureContributorSchema();
+    const usageDay = shanghaiDay(receivedAt);
+    const oldestDay = shanghaiDay(Date.now(), -CONTRIBUTOR_WINDOW_DAYS);
+    if (usageDay < oldestDay) return;
+    await this.db.batch([
+      this._startContributorTracking(usageDay),
+      this.db.prepare(
+        'INSERT OR IGNORE INTO client_activity_daily (usage_day, client_id) VALUES (?, ?)'
+      ).bind(usageDay, clientId),
+      this.db.prepare('DELETE FROM client_activity_daily WHERE usage_day < ?').bind(oldestDay),
+    ]);
+  }
+
+  async _getContributors(now, today) {
+    try {
+      await this._ensureContributorSchema();
+      const query = this.db.prepare(
+        `SELECT coverage_start_day,
+                (SELECT COALESCE(SUM(1), 0)
+                 FROM (
+                   SELECT DISTINCT client_id
+                   FROM client_activity_daily
+                   WHERE usage_day >= ? AND usage_day <= ?
+                 )) AS active7d
+         FROM contributor_tracking WHERE id = 1`
+      ).bind(shanghaiDay(now, -(CONTRIBUTOR_WINDOW_DAYS - 1)), today);
+      let row = await query.first();
+      if (!row) {
+        // Start coverage even when the first day has no contributions.
+        await this._startContributorTracking(today).run();
+        row = await query.first();
+      }
+
+      // The day on which tracking was enabled may have been partial.
+      const elapsedDays = (Date.parse(today) - Date.parse(row.coverage_start_day)) / DAY_MS;
+      return {
+        active7d: Number(row.active7d),
+        coverageDays: Math.max(0, Math.min(CONTRIBUTOR_WINDOW_DAYS, elapsedDays - 1)),
+        coverageStartDay: row.coverage_start_day,
+        asOf: new Date(now).toISOString(),
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async getStats() {
     await this.ensureSchema();
-    const today = new Date().toISOString().slice(0, 10);
+    const now = Date.now();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const contributorDay = shanghaiDay(now);
     if (
       this.statsCacheTtlMs > 0 &&
       this._statsCache &&
       this._statsCache.day === today &&
-      Date.now() < this._statsCache.expiresAt
+      this._statsCache.contributorDay === contributorDay &&
+      now < this._statsCache.expiresAt
     ) {
       return { ...this._statsCache.data };
     }
 
-    const [counters, usageRow] = await Promise.all([
+    const [counters, usageRow, contributors] = await Promise.all([
       this._readCounterRow(),
       this.db.prepare('SELECT call_count, item_count FROM ai_usage_daily WHERE usage_day = ?').bind(today).first(),
+      this._getContributors(now, contributorDay),
     ]);
 
     const result = {
+      contributors,
       blacklistCount: Number(counters.active_blacklist_count || 0),
       blacklistVersion: Number(counters.blacklist_version || 0),
       slopPostCount: Number(counters.slop_post_count || 0),
@@ -911,9 +1013,10 @@ export class FlywheelStore {
       escalationThreshold: this.escalationThreshold,
     };
 
-    if (this.statsCacheTtlMs > 0) {
+    if (this.statsCacheTtlMs > 0 && contributors) {
       this._statsCache = {
         day: today,
+        contributorDay,
         expiresAt: Date.now() + this.statsCacheTtlMs,
         data: result,
       };

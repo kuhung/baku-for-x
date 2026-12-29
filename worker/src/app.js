@@ -88,7 +88,8 @@ async function hashClientIp(ip, salt = 'anti-slop-v1') {
   return (hash >>> 0).toString(16);
 }
 
-function sanitizeBatchItem(item = {}) {
+function sanitizeBatchItem(item) {
+  item = item ?? {};
   const handle = normalizeHandle(item.handle || '');
   const retweeterHandle = normalizeHandle(item.retweeterHandle || '');
   const quotedHandle = normalizeHandle(item.quotedHandle || '');
@@ -107,6 +108,28 @@ function sanitizeBatchItem(item = {}) {
     isRetweet: Boolean(item.isRetweet),
     isVerified: Boolean(item.isVerified),
   };
+}
+
+function hasValidContributionTweetId(rawId, tweetId, handle) {
+  return (typeof rawId === 'string' || Number.isSafeInteger(rawId)) &&
+    /^[a-z0-9_-]+$/i.test(tweetId ?? '') && isCacheableTweetId(tweetId, handle);
+}
+
+function hasContributionPayload(item, rawItem) {
+  return hasValidContributionTweetId(rawItem?.tweetId, item.tweetId, item.handle) ||
+    item.handle || item.retweeterHandle || item.quotedHandle || item.parentHandle ||
+    item.text.trim() || item.quotedText.trim() || item.parentText.trim();
+}
+
+function trackContribution(store, clientId, receivedAt, ctx) {
+  const pending = Promise.resolve()
+    .then(() => store.recordContributorActivity(clientId, receivedAt))
+    .catch(() => {});
+  if (typeof ctx?.waitUntil === 'function') {
+    ctx.waitUntil(pending);
+    return;
+  }
+  return pending;
 }
 
 export function createFlywheelApp(options = {}) {
@@ -182,6 +205,7 @@ export function createFlywheelApp(options = {}) {
 
     const url = new URL(request.url);
     const pathname = url.pathname;
+    const receivedAt = Date.now();
 
     try {
       const store = getStore(env);
@@ -233,6 +257,9 @@ export function createFlywheelApp(options = {}) {
 
       if (request.method === 'POST' && pathname === '/api/v1/signal') {
         const body = await readJsonBody(request);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          return jsonResponse({ error: 'signal must be an object' }, 400);
+        }
         const ipHash = isAuthorized ? 'trusted' : await hashClientIp(extractClientIp(request), env.IP_HASH_SALT || 'anti-slop-v1');
         const result = await store.recordSignal(body, {
           aiVerifier,
@@ -242,6 +269,13 @@ export function createFlywheelApp(options = {}) {
         });
         if (!result.ok) {
           return jsonResponse(result, 400);
+        }
+        if (
+          !result.type.endsWith('_TWEET') ||
+          (typeof body.text === 'string' && body.text.trim()) ||
+          hasValidContributionTweetId(body.tweetId, result.tweetId, result.handle)
+        ) {
+          await trackContribution(store, body.clientId, receivedAt, ctx);
         }
         return jsonResponse(result, 200);
       }
@@ -253,11 +287,12 @@ export function createFlywheelApp(options = {}) {
         }
 
         const body = await readJsonBody(request);
-        if (!Array.isArray(body.items)) {
+        if (!Array.isArray(body?.items)) {
           return jsonResponse({ error: 'items must be an array' }, 400);
         }
 
-        const items = body.items.slice(0, 25).map(sanitizeBatchItem);
+        const rawItems = body.items.slice(0, 25);
+        const items = rawItems.map(sanitizeBatchItem);
         const whitelistSet = new Set(
           (Array.isArray(body.whitelist) ? body.whitelist : []).map(normalizeHandle).filter(Boolean)
         );
@@ -450,6 +485,9 @@ export function createFlywheelApp(options = {}) {
           }
         }
 
+        if (items.some((item, index) => hasContributionPayload(item, rawItems[index]))) {
+          await trackContribution(store, body.clientId, receivedAt, ctx);
+        }
         return jsonResponse({ results: finalResults });
       }
 

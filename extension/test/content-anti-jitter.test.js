@@ -109,6 +109,7 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
   const mutationObservers = [];
   const winListeners = new Map();
   const storageListeners = new Set();
+  const runtimeListeners = new Set();
 
   let documentElement;
 
@@ -146,8 +147,7 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
     }
     get textContent() {
       if (this.nodeType === 3) return this._text;
-      if (this.children.length === 0) return this._text;
-      return this._text + this.children.map((c) => c.textContent).join('');
+      return this._text + this.childNodes.map((c) => c.textContent).join('');
     }
     set textContent(val) {
       this._text = String(val ?? '');
@@ -237,6 +237,11 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
     removeEventListener(type, fn) {
       this._listeners.get(type)?.delete(fn);
     }
+    click() {
+      const event = { preventDefault() {}, stopPropagation() {} };
+      return Promise.all(Array.from(this._listeners.get('click') || [], (listener) => listener(event)));
+    }
+    focus() {}
     getBoundingClientRect() {
       return { ...this._rect };
     }
@@ -354,8 +359,8 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
         Promise.resolve(onMessage ? onMessage(msg) : null).then((resp) => cb(resp));
       },
       onMessage: {
-        addListener() {},
-        removeListener() {},
+        addListener: (fn) => runtimeListeners.add(fn),
+        removeListener: (fn) => runtimeListeners.delete(fn),
       },
     },
     storage: {
@@ -458,8 +463,16 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
     winObj,
     docObj,
     timeline,
+    describePageStatus: winObj.AntiSlopShared.describePageStatus,
     makeTweetCell,
     emitStorageChange,
+    getTabSummary() {
+      let result;
+      for (const listener of runtimeListeners) {
+        listener({ type: 'GET_TAB_SUMMARY' }, {}, (response) => { result = response; });
+      }
+      return result;
+    },
     cleanup: () => winObj.__antislopCleanup?.(),
   };
 }
@@ -657,6 +670,11 @@ test('content.js avoids overlay rebuild on unrelated storage changes and reuses 
   });
   assert.equal(harness.docObj.querySelector('.antislop-streak-bar'), streakBar);
 
+  await streakBar.querySelector('button').click();
+  assert.equal(reply1.article.getAttribute('data-antislop-state'), 'expanded');
+  assert.equal(harness.docObj.querySelectorAll('article[data-antislop-state="expanded"]').length, 6);
+  assert.equal(harness.docObj.querySelector('.antislop-streak-bar'), null);
+
   harness.cleanup();
 });
 
@@ -690,10 +708,10 @@ test('content.js settles async AI slop hits by viewport zone: smooth collapse in
   harness.winObj.scrollY = 400;
 
   // Dynamic rect calculation reflecting hidden state & scrollY for above-viewport collapse drift
-  const above = harness.makeTweetCell({ tweetId: '660001', handle: 'above_slop', text: 'Above viewport slop post long text' });
-  const anchor = harness.makeTweetCell({ tweetId: '660002', handle: 'keep_anchor', text: 'Visible kept anchor post long text' });
-  const visibleSlop = harness.makeTweetCell({ tweetId: '660003', handle: 'visible_slop', text: 'In viewport slop post long text' });
-  const belowSlop = harness.makeTweetCell({ tweetId: '660004', handle: 'below_slop', text: 'Below viewport slop post long text' });
+  const above = harness.makeTweetCell({ tweetId: '660001', isReply: true, handle: 'above_slop', text: 'Above viewport slop post long text' });
+  const anchor = harness.makeTweetCell({ tweetId: '660002', isReply: true, handle: 'keep_anchor', text: 'Visible kept anchor post long text' });
+  const visibleSlop = harness.makeTweetCell({ tweetId: '660003', isReply: true, handle: 'visible_slop', text: 'In viewport slop post long text' });
+  const belowSlop = harness.makeTweetCell({ tweetId: '660004', isReply: true, handle: 'below_slop', text: 'Below viewport slop post long text' });
 
   above.article.getBoundingClientRect = () => {
     const collapsed = above.article.getAttribute('data-antislop-state') === 'hidden';
@@ -715,18 +733,24 @@ test('content.js settles async AI slop hits by viewport zone: smooth collapse in
   harness.timeline.appendChild(belowSlop.cell);
 
   harness.boot();
+  assert.equal(harness.getTabSummary().checkComplete, false);
+  assert.equal(harness.getTabSummary().pageFilteredCount, 0);
   await new Promise((r) => setTimeout(r, 90));
 
   // Immediately after batch settles: above & below are hidden silently, visibleSlop enters smooth collapsing, anchor keeps viewport top=100
   assert.equal(above.article.getAttribute('data-antislop-state'), 'hidden');
   assert.equal(belowSlop.article.getAttribute('data-antislop-state'), 'hidden');
   assert.equal(visibleSlop.article.getAttribute('data-antislop-state'), 'collapsing');
+  assert.equal(harness.getTabSummary().pageFilteredCount, 2);
+  assert.equal(harness.getTabSummary().checkComplete, false);
   assert.equal(harness.winObj.scrollY, 250);
   assert.equal(anchor.article.getBoundingClientRect().top, 100);
 
   // After AUTO_COLLAPSE_MS (~190ms), visibleSlop settles into hidden
   await new Promise((r) => setTimeout(r, 220));
   assert.equal(visibleSlop.article.getAttribute('data-antislop-state'), 'hidden');
+  assert.equal(harness.getTabSummary().pageFilteredCount, 3);
+  assert.equal(harness.getTabSummary().checkComplete, true);
 
   harness.cleanup();
 });
@@ -822,4 +846,160 @@ test('content.js excludes 发现更多 / Discover more posts from reply classifi
   assert.equal(batches[1][0].parentText, 'Focal discussion post');
 
   harness.cleanup();
+});
+
+test('content recovery separates temporary viewing, a persisted single reply, and trusting its account', async () => {
+  const settings = { displayMode: 'mask', flywheelEnabled: false };
+  const appeals = [];
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings, antislop_local_blacklist: ['repeat_bot'] },
+    onMessage: (msg) => {
+      if (msg.type === 'GET_CLIENT_SNAPSHOT') {
+        return makeSnapshot({
+          settings,
+          effectiveFlywheelUrl: '',
+          localBlacklist: ['repeat_bot'],
+          allowedTweets: appeals.filter((entry) => entry.type === 'ALLOW_TWEET').map((entry) => entry.payload.tweetId),
+        });
+      }
+      if (['ALLOW_TWEET', 'WHITELIST_ACCOUNT'].includes(msg.type)) {
+        appeals.push(msg);
+        if (msg.type === 'ALLOW_TWEET') {
+          harness.emitStorageChange({
+            antislop_allowed_tweets: { newValue: [msg.payload.tweetId] },
+          });
+        }
+      }
+      return { ok: true };
+    },
+  });
+  const first = harness.makeTweetCell({ tweetId: '661001', handle: 'repeat_bot', text: 'First reply', isReply: true });
+  const sibling = harness.makeTweetCell({ tweetId: '661002', handle: 'repeat_bot', text: 'Second reply', isReply: true });
+  const state = (tweet) => tweet.article.getAttribute('data-antislop-state');
+  const button = (root, label) => root.querySelectorAll('button').find((node) => node.textContent.startsWith(label));
+  harness.timeline.appendChild(first.cell);
+  harness.timeline.appendChild(sibling.cell);
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(harness.getTabSummary().pageFilteredCount, 2);
+
+    await button(first.article, '临时查看').click();
+    assert.equal(state(first), 'expanded');
+    assert.equal(state(sibling), 'masked');
+    assert.equal(harness.getTabSummary().pageFilteredCount, 1);
+    assert.equal(appeals.length, 0);
+
+    await button(first.article, '不是 Slop').click();
+    await button(harness.docObj, '放行此条').click();
+    assert.equal(state(first), null);
+    assert.equal(state(sibling), 'masked');
+    assert.equal(appeals[0].payload.tweetId, '661001');
+
+    harness.cleanup();
+    harness.boot();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(state(first), null);
+    assert.equal(state(sibling), 'masked');
+
+    await button(sibling.article, '不是 Slop').click();
+    await button(harness.docObj, '信任账号 @repeat_bot').click();
+    assert.equal(state(sibling), null);
+    assert.equal(appeals[1].type, 'WHITELIST_ACCOUNT');
+    assert.equal(harness.getTabSummary().pageFilteredCount, 0);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+
+test('an empty X page completes its scan even with a persistent progressbar', async () => {
+  const harness = createHarnessDom({
+    pathname: '/notifications',
+    onMessage: (msg) => msg.type === 'GET_CLIENT_SNAPSHOT' ? makeSnapshot() : { ok: true },
+  });
+  const column = harness.docObj.createElement('div');
+  column.setAttribute('data-testid', 'primaryColumn');
+  const progress = harness.docObj.createElement('div');
+  progress.setAttribute('role', 'progressbar');
+  column.appendChild(progress);
+  harness.timeline.appendChild(column);
+  harness.boot();
+  try {
+    assert.equal(harness.getTabSummary().checkComplete, false);
+    await new Promise((resolve) => setImmediate(resolve));
+    const summary = harness.getTabSummary();
+    assert.equal(summary.checkComplete, true);
+    assert.equal(summary.pageFilteredCount, 0);
+    assert.equal(harness.describePageStatus(true, summary), '已检查，暂无需要收起的回复');
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('popup and badge count the same deduplicated posts and replies', async () => {
+  const badgeCounts = [];
+  const settings = { displayMode: 'hide', flywheelEnabled: false };
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings, antislop_local_blacklist: ['repeat_bot'] },
+    onMessage: (msg) => {
+      if (msg.type === 'UPDATE_BADGE') badgeCounts.push(msg.count);
+      if (msg.type === 'GET_CLIENT_SNAPSHOT') {
+        return makeSnapshot({ settings, effectiveFlywheelUrl: '', localBlacklist: ['repeat_bot'] });
+      }
+      return { ok: true };
+    },
+  });
+  for (const [tweetId, isReply] of [['662001', false], ['662001', false], ['662002', true]]) {
+    const { cell } = harness.makeTweetCell({ tweetId, handle: 'repeat_bot', text: 'Blocked content', isReply });
+    harness.timeline.appendChild(cell);
+  }
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    const summary = harness.getTabSummary();
+    assert.equal(badgeCounts.at(-1), 2);
+    assert.equal(summary.pageFilteredCount, badgeCounts.at(-1));
+    assert.equal(harness.describePageStatus(true, summary), '本页已收起 2 条');
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('a single reply in default hide mode can be viewed and allowed in place', async () => {
+  const appeals = [];
+  const settings = { flywheelEnabled: false };
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings, antislop_local_blacklist: ['repeat_bot'] },
+    onMessage: (msg) => {
+      if (msg.type === 'GET_CLIENT_SNAPSHOT') {
+        return makeSnapshot({ settings, effectiveFlywheelUrl: '', localBlacklist: ['repeat_bot'] });
+      }
+      if (msg.type === 'ALLOW_TWEET') appeals.push(msg.payload.tweetId);
+      return { ok: true };
+    },
+  });
+  const reply = harness.makeTweetCell({ tweetId: '663001', handle: 'repeat_bot', text: 'Hidden reply', isReply: true });
+  const state = () => reply.article.getAttribute('data-antislop-state');
+  const button = (root, label) => root.querySelectorAll('button').find((node) => node.textContent.startsWith(label));
+  harness.timeline.appendChild(reply.cell);
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(state(), 'hidden');
+    const bar = reply.cell.querySelector('.antislop-streak-bar');
+    assert.ok(bar);
+    await button(bar, '临时查看').click();
+    assert.equal(state(), 'expanded');
+    assert.equal(reply.cell.querySelector('.antislop-streak-bar'), null);
+    assert.deepEqual(appeals, []);
+
+    await button(reply.article, '不是 Slop').click();
+    assert.ok(button(harness.docObj, '信任账号 @repeat_bot'));
+    await button(harness.docObj, '放行此条').click();
+    assert.equal(state(), null);
+    assert.deepEqual(appeals, ['663001']);
+  } finally {
+    harness.cleanup();
+  }
 });

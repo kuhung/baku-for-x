@@ -1,5 +1,5 @@
 /**
- * 官网用到的全部真实内容：链接、素材、五阶段、隐私、常见问题。
+ * 官网用到的全部真实内容：链接、素材、隐私、判别原则与常见问题。
  * 文案来自扩展源码（extension/src）、README 和品牌规范，只写已实现的能力。
  */
 
@@ -9,8 +9,8 @@ export const ASSET = {
   triggerAlert: '/assets/baku-trigger-alert.png',
   eatSprite: '/assets/baku-eat-sprite.png',
   toastMunch: '/assets/baku-toast-munch.webp',
-  popup: '/assets/popup-dark-v024.png',
-  dashboard: '/assets/dashboard-dark-v024.png',
+  popup: '/assets/popup-light-v025.png',
+  dashboard: '/assets/dashboard-light-v025.png',
   architecture: '/assets/baku-architecture.png',
 }
 
@@ -27,14 +27,6 @@ export const LINKS = {
 
 export const VERSION_NUMBER = __BAKU_VERSION__
 export const VERSION = `v${VERSION_NUMBER}`
-
-export const STAGES = [
-  { n: 1, name: '幼貘', en: 'Fawn', min: '0', tagline: '刚醒来，正学着认出第一批水帖' },
-  { n: 2, name: '寻貘', en: 'Scout', min: '10', tagline: '褪去幼斑，顺着评论区寻味清帖' },
-  { n: 3, name: '静貘', en: 'Baku', min: '100', tagline: '黑白成体，静默守候你的时间线' },
-  { n: 4, name: '禅貘', en: 'Sage', min: '500', tagline: '吞帖数百，云气渐生，宠辱不惊' },
-  { n: 5, name: '栖星', en: 'Astral', min: '2,500', tagline: '踏云栖星，万帖过眼，只留真话' },
-]
 
 export const PRIVACY_FACTS: { title: string; body: string; link?: { label: string; href: string } }[] = [
   {
@@ -58,19 +50,19 @@ export const PRIVACY_FACTS: { title: string; body: string; link?: { label: strin
 
 export const PRINCIPLES: { tag: string; title: string; body: string }[] = [
   {
-    tag: '01 · 上下文与零输出决策',
-    title: '上下文判别「随声附和」',
-    body: '同贴文只拼装一次 SharedParentPost 主帖摘要，交由 gemini-decision-1 联合返回概率（noul）与归因（choice），零输出 Token 即可分辨空洞附和与引用吐槽。',
+    tag: '01 · 上下文与单步决策',
+    title: '结合原帖上下文分辨「随声附和」',
+    body: '同贴文只拼装一次主帖摘要，交由云端轻量决策模型联合返回判别概率与引用归因，无需生成长文本即可分辨空洞附和与引用吐槽。',
   },
   {
-    tag: '02 · 精确率高于召回率',
+    tag: '02 · 精确率优先于召回率',
     title: '宁可漏放，绝不误伤正常人',
-    body: '日常判定严格落在单条推文上，评论区与时间线分设不同阈值。漏网水帖留给推文内一击吞帖补充，误拦则在弹窗或管理台一键放行。',
+    body: '日常判定严格落在单条推文上，评论区与时间线分开校准。漏网水帖可随时在推文内一击吞帖，误拦则在弹窗或管理台一键放行。',
   },
   {
-    tag: '03 · 共享飞轮与食梦貘克制',
+    tag: '03 · 共享校准与静默克制',
     title: '一人校验，多人复用',
-    body: '同账号净命中 3 条水帖或经多人举报复核后才进公共黑名单；1 次人工放行即可降回单条级。取名「静貘」谐音「静默」，只做页面折叠，不改原生关注与拉黑关系。',
+    body: '同账号连续命中多条水帖或经多人复核后才进公共黑名单；1 次人工放行即可降回单条级。只做页面折叠，不改你的原生关注与拉黑关系。',
   },
 ]
 
@@ -100,7 +92,7 @@ export const PROMPT_CRITERIA: Record<'slop' | 'human', { title: string; detail: 
     },
     {
       title: '一手经验与引用吐槽',
-      detail: '粗糙但真实的一手排障记录；遇到引用水帖吐槽的正常发言，通过 choice 判别为 QUOTED_ONLY，只处理被引用目标。',
+      detail: '粗糙但真实的一手排障记录；遇到引用水帖吐槽的正常发言，只处理被引用的水帖，保留引用者自己的评论。',
     },
   ],
 }
@@ -109,24 +101,24 @@ export const ACCURACY_PILLARS: { step: string; title: string; body: string }[] =
   {
     step: '01 · 离线标注与提示词微调',
     title: '样本外回放过关才上线',
-    body: '从真实线上记录中抽取脱敏标注集，用仓库自带的离线评测工具反复校准提示词与阈值，将水帖识别精确率提升至 83.3%，大幅收敛误杀。',
+    body: '从真实线上记录中抽取脱敏标注集，用仓库自带的离线评测工具反复校准判别准则与边界，在上线前验证精确率并收敛误杀。',
   },
   {
-    step: '02 · 数据飞轮与分歧复盘',
-    title: '周期性回顾用户与模型的分歧',
-    body: '系统会同时保留模型原始打分与你的「放行 / 一击吞帖」反馈。我们定期抽检两者不一致的样本，查清误判边界并迭代规则。',
+    step: '02 · 分歧样本定期复盘',
+    title: '持续校准误判边界',
+    body: '系统会记录模型原始打分与「放行 / 一击吞帖」反馈。我们定期抽检两者不一致的脱敏样本，查清误判边界并迭代规则。',
   },
   {
-    step: '03 · 持续跟进新一代模型',
-    title: '同套基准评测，更稳才切换',
-    body: '面对决策模型的版本迭代，我们会用同一批样本外数据集做线上与离线对照评测，确认新模型在精确率与延迟上都更可靠再逐步切换。',
+    step: '03 · 同基准对照更新',
+    title: '更稳才切换，不盲目追新',
+    body: '每次调整判别规则或更新云端模型前，都会在同一批样本外数据集上做对照评测，确认精确率与延迟都更可靠后再上线。',
   },
 ]
 
 export const FAQ = [
   {
     q: '会把一个账号整个拉黑吗？',
-    a: '不会。默认按单条推文判定。同一账号连续命中多条，或被多人屏蔽并经过复核，才会进入共享黑名单。',
+    a: '默认按单条推文判定，不会因为一条误判就把整个账号拉黑。同一账号连续命中多条，或被多人屏蔽并经过复核，才会进入共享黑名单。',
   },
   {
     q: '误拦了怎么办？',
@@ -134,7 +126,7 @@ export const FAQ = [
   },
   {
     q: '只扫评论区吗？',
-    a: '默认只扫评论区和引用，水帖最集中的地方。想连关注流一起过滤，在管理台「云端与模型」把范围改成「全部时间线与评论区」。',
+    a: '默认只扫评论区和引用，水帖最集中的地方。想连关注流一起过滤，在管理台「设置」把过滤范围改成「全部时间线与评论区」。',
   },
   {
     q: '支持哪些浏览器？',
@@ -142,6 +134,6 @@ export const FAQ = [
   },
   {
     q: '收费吗？',
-    a: '免费。代码以 MIT 协议开源在 GitHub，界面支持简体和繁体中文。',
+    a: '免费。代码以 MIT 协议开源在 GitHub，商店介绍支持简体和繁体中文，插件界面当前为简体中文。',
   },
 ]

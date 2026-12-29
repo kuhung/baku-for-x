@@ -206,3 +206,14 @@ ON CONFLICT(id) DO UPDATE SET
   cached_post_count = excluded.cached_post_count,
   slop_post_count = excluded.slop_post_count,
   sample_count = excluded.sample_count;
+
+CREATE TABLE IF NOT EXISTS client_activity_daily (
+  usage_day TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  PRIMARY KEY (usage_day, client_id)
+);
+
+CREATE TABLE IF NOT EXISTS contributor_tracking (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  coverage_start_day TEXT NOT NULL
+);

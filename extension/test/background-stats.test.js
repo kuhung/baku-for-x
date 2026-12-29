@@ -580,46 +580,64 @@ test('UNDO_ALLOW_TWEET and UNDO_WHITELIST_ACCOUNT restore lists, recent entries,
   assert.equal(dash.recentIntercepted.some((e) => e.tweetId === 't_bl_2'), true);
 });
 
-test('MARK_STAGE_SEEN persists lastSeenStageId monotonically, rejects invalid IDs, and handles upgraded existing stats', async () => {
+test('v0.2.4 storage preserves local counts, settings, and lists without the growth stage', async () => {
   const chromeApi = createMockChrome({
-    [STORAGE_KEYS.STATS]: {
-      filteredCount: 640,
-      mode: 'remote',
-      backendOnline: true,
-    },
+    [STORAGE_KEYS.STATS]: { filteredCount: 640, accountInterceptCounts: { bot: 3 }, lastSeenStageId: 'sage' },
+    [STORAGE_KEYS.SETTINGS]: { enabled: false, displayMode: 'mask' },
+    [STORAGE_KEYS.LOCAL_BLACKLIST]: ['bot'],
+    [STORAGE_KEYS.WHITELIST]: ['friend'],
+    [STORAGE_KEYS.ALLOWED_TWEETS]: ['123'],
   });
   const ctrl = createBackgroundController({ chromeApi, defaultFlywheelUrl: '' });
 
-  // Upgrading user starts with empty lastSeenStageId while preserving existing filteredCount
-  let state = await ctrl.handleMessage({ type: 'GET_STATE' });
+  await ctrl.handleMessage({ type: 'SYNC_BLACKLIST' });
+  const state = await ctrl.handleMessage({ type: 'GET_STATE' });
   assert.equal(state.stats.filteredCount, 640);
-  assert.equal(state.stats.lastSeenStageId, '');
+  assert.deepEqual(state.stats.accountInterceptCounts, { bot: 3 });
+  assert.equal(Object.hasOwn(state.stats, 'lastSeenStageId'), false);
+  assert.equal(state.settings.enabled, false);
+  assert.equal(state.settings.displayMode, 'mask');
+  assert.deepEqual(state.localBlacklist, ['bot']);
+  assert.deepEqual(state.whitelist, ['friend']);
+  const snapshot = await ctrl.handleMessage({ type: 'GET_CLIENT_SNAPSHOT' });
+  assert.deepEqual(snapshot.allowedTweets, ['123']);
+});
 
-  // Invalid stageId is rejected cleanly without touching storage
-  const badRes = await ctrl.handleMessage({ type: 'MARK_STAGE_SEEN', payload: { stageId: 'nonexistent' } });
-  assert.equal(badRes.ok, false);
+test('official health exposes contributors and clears a previous result after a failure or null response', async () => {
+  const report = { active7d: 18, coverageDays: 7, asOf: '2026-12-29T00:00:00Z' };
+  const chromeApi = createMockChrome({});
+  let response = { ok: true, json: async () => ({ contributors: report }) };
+  const ctrl = createBackgroundController({ chromeApi, fetchImpl: async () => response });
 
-  // Advances to 'sage'
-  const firstSeen = await ctrl.handleMessage({ type: 'MARK_STAGE_SEEN', payload: { stageId: 'sage' } });
-  assert.equal(firstSeen.ok, true);
-  assert.equal(firstSeen.updated, true);
-  assert.equal(firstSeen.lastSeenStageId, 'sage');
+  await ctrl.handleMessage({ type: 'REFRESH_HEALTH' });
+  const getData = () => ctrl.handleMessage({ type: 'GET_DASHBOARD_DATA' });
+  assert.deepEqual((await getData()).stats.contributors, report);
+  response = { ok: false, status: 500 };
+  const failed = await ctrl.handleMessage({ type: 'REFRESH_HEALTH' });
+  assert.equal(failed.ok, false);
+  assert.equal((await getData()).stats.contributors, null);
 
-  // Cannot regress back to 'fawn' or re-mark 'sage'
-  const regressRes = await ctrl.handleMessage({ type: 'MARK_STAGE_SEEN', payload: { stageId: 'fawn' } });
-  assert.equal(regressRes.ok, true);
-  assert.equal(regressRes.updated, false);
-  assert.equal(regressRes.lastSeenStageId, 'sage');
+  response = { ok: true, json: async () => ({ contributors: null }) };
+  assert.equal((await ctrl.handleMessage({ type: 'REFRESH_HEALTH' })).stats.contributors, null);
+  response = { ok: true, json: async () => ({ contributors: report }) };
+  await ctrl.handleMessage({ type: 'UPDATE_SETTINGS', settings: { flywheelUrl: 'https://self-hosted.example' } });
+  assert.equal((await ctrl.handleMessage({ type: 'REFRESH_HEALTH' })).stats.contributors, null);
+});
 
-  // Advances from 'sage' to 'astral'
-  const maxRes = await ctrl.handleMessage({ type: 'MARK_STAGE_SEEN', payload: { stageId: 'astral' } });
-  assert.equal(maxRes.ok, true);
-  assert.equal(maxRes.updated, true);
-  assert.equal(maxRes.lastSeenStageId, 'astral');
-
-  state = await ctrl.handleMessage({ type: 'GET_STATE' });
-  assert.equal(state.stats.lastSeenStageId, 'astral');
-  assert.equal(state.stats.filteredCount, 640);
+test('allowing one reply persists across controller restarts and leaves a sibling reply blocked', async () => {
+  const chromeApi = createMockChrome({ [STORAGE_KEYS.LOCAL_BLACKLIST]: ['repeat_bot'] });
+  const options = { chromeApi, defaultFlywheelUrl: '' };
+  await createBackgroundController(options).handleMessage({ type: 'ALLOW_TWEET', payload: { tweetId: '1' } });
+  const restarted = createBackgroundController(options);
+  const snapshot = await restarted.handleMessage({ type: 'GET_CLIENT_SNAPSHOT' });
+  assert.deepEqual(snapshot.allowedTweets, ['1']);
+  assert.deepEqual(snapshot.localBlacklist, ['repeat_bot']);
+  const result = await restarted.handleMessage({
+    type: 'CLASSIFY_BATCH',
+    items: ['1', '2'].map((tweetId) => ({ tweetId, handle: 'repeat_bot', isReply: true })),
+  });
+  assert.equal(result.results[0].source, 'allowed_tweet');
+  assert.equal(result.results[1].verdict, 'SLOP');
 });
 
 test('CLASSIFY_BATCH persists context & slopProb into recentIntercepted and signals forward context + original AI snapshot', async () => {
