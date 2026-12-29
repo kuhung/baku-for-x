@@ -123,13 +123,26 @@ export default function App() {
       </header>
 
       <main id="top">
-        {/* 首屏与安装入口 */}
+        {/* 首屏：开源身份声明 + 大标题 + 主安装入口 */}
         <section className="mx-auto max-w-[1240px] px-4 pt-12 pb-16 text-center md:px-8 md:pt-18 md:pb-24">
-          <h1 className="text-[36px] leading-[1.06] font-semibold tracking-[-0.03em] sm:text-[44px] text-balance md:text-[clamp(3rem,6vw,5.5rem)]">
-            自动收起 X 评论区的水帖
+          <div className="mb-6 flex justify-center">
+            <a
+              href={LINKS.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-ink/7 px-4 py-1.5 text-[13px] font-semibold text-ink-2 transition-colors hover:bg-ink/12 hover:text-ink"
+            >
+              <GitHubIcon size={15} />
+              <span>MIT 开源免费 · 源码公开可审计</span>
+            </a>
+          </div>
+          <h1 className="text-[36px] leading-[1.06] font-semibold tracking-[-0.03em] sm:text-[44px] md:text-[88px]">
+            吞掉水帖，
+            <br />
+            评论区只留真话。
           </h1>
           <p className="mx-auto mt-6 max-w-[56em] text-[17px] leading-relaxed text-muted md:mt-8 md:text-[20px]">
-            静貘帮你过滤重复套话和引流广告，想看原文，可以在最近记录里找回。
+            蓝 V 收益开放后，评论区涌入大量贴着原帖随声附和的 AI 水帖。静貘会在 X 网页端静默收起它们，只留真实讨论。
           </p>
 
           <div className="mt-9 hidden flex-col items-center gap-4 md:flex">
@@ -186,11 +199,27 @@ export default function App() {
               <figcaption className="mt-3 text-[13px] text-muted">实际插件弹窗 · 演示数据</figcaption>
             </figure>
             <div className="pt-2 md:pt-4">
-              <H2>找回被收起的回复</H2>
-              <ul className="mt-8 grid gap-6 text-[16px] leading-relaxed text-muted md:text-[18px]">
-                <li><strong className="mr-3 font-semibold text-ink">看状态</strong>点开静貘，查看本页收起了多少条回复。</li>
-                <li><strong className="mr-3 font-semibold text-ink">放行单条</strong>在弹窗最近收起的 3 条回复里，点「放行」。</li>
-                <li><strong className="mr-3 font-semibold text-ink">查找记录</strong>到管理台搜账号或原文，也可以直接信任该账号。</li>
+              <H2>
+                看得懂状态，
+                <br />
+                找得回原文。
+              </H2>
+              <p className="mt-6 max-w-[32em] text-[17px] leading-relaxed text-muted md:text-[18px]">
+                点开弹窗，直接看到当前页面是在检查、零命中还是已收起多少条水帖；最近 3 条拦截就地一键放行或信任账号，无需翻找记录。
+              </p>
+              <ul className="mt-8 grid gap-5 sm:grid-cols-3">
+                <li className="border-t border-rule pt-4">
+                  <p className="text-[15px] font-semibold text-ink">三态清晰可见</p>
+                  <p className="mt-1.5 text-[14px] leading-relaxed text-muted">区分正在守候、已暂停与云端异常，本地名单始终可用。</p>
+                </li>
+                <li className="border-t border-rule pt-4">
+                  <p className="text-[15px] font-semibold text-ink">最近记录主找回</p>
+                  <p className="mt-1.5 text-[14px] leading-relaxed text-muted">管理台保留完整拦截检索与黑白名单导入导出。</p>
+                </li>
+                <li className="border-t border-rule pt-4">
+                  <p className="text-[15px] font-semibold text-ink">设置渐进披露</p>
+                  <p className="mt-1.5 text-[14px] leading-relaxed text-muted">自建后端与个人密钥默认折叠，装上即可直接使用。</p>
+                </li>
               </ul>
             </div>
           </div>
