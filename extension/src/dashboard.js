@@ -369,7 +369,7 @@
       const primaryHandle = info.authorHandle;
       const targetHandle = info.matchedHandle;
 
-      const headTags = [
+      const identity = [
         primaryHandle
           ? el('a', {
               className: 'handle-link',
@@ -379,16 +379,28 @@
               text: `@${primaryHandle}`,
             })
           : el('span', { className: 'handle-link', text: '未知账号' }),
-        el('span', { className: 'tag', text: info.badge }),
+        el('span', { className: 'row-meta', text: info.badge }),
+        el('span', { className: 'audit-time', text: formatTime(entry.interceptedAt) }),
       ];
 
       let rowNode = null;
       const actionButtons = [];
+      if (entry.tweetId && /^\d+$/.test(String(entry.tweetId)) && primaryHandle) {
+        actionButtons.push(
+          el('a', {
+            className: 'btn btn-sm',
+            href: `https://x.com/${primaryHandle}/status/${entry.tweetId}`,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            text: '查看原推',
+          })
+        );
+      }
       if (info.isSingleUserBlock && entry.tweetId) {
         actionButtons.push(
           el('button', {
             type: 'button',
-            className: 'btn btn-sm',
+            className: 'btn btn-sm btn-primary',
             text: '恢复',
             onClick: () => {
               const actionPromise = sendMessage({ type: 'UNBLOCK_TWEET', payload: { tweetId: entry.tweetId } });
@@ -420,8 +432,9 @@
         actionButtons.push(
           el('button', {
             type: 'button',
-            className: 'btn btn-sm',
-            text: `撤销拉黑 @${targetHandle}`,
+            className: 'btn btn-sm btn-primary',
+            text: '撤销拉黑',
+            title: `撤销拉黑 @${targetHandle}`,
             onClick: () => {
               const actionPromise = sendMessage({
                 type: 'UNBLOCK_ACCOUNT',
@@ -457,7 +470,8 @@
             el('button', {
               type: 'button',
               className: 'btn btn-sm',
-              text: `信任 @${targetHandle}`,
+              text: '信任',
+              title: `信任 @${targetHandle}`,
               onClick: () => {
                 const actionPromise = sendMessage({
                   type: 'WHITELIST_ACCOUNT',
@@ -490,8 +504,8 @@
           actionButtons.push(
             el('button', {
               type: 'button',
-              className: 'btn btn-sm',
-              text: '放行此条',
+              className: 'btn btn-sm btn-primary',
+              text: '放行',
               onClick: () => {
                 const actionPromise = sendMessage({
                   type: 'ALLOW_TWEET',
@@ -519,7 +533,8 @@
             el('button', {
               type: 'button',
               className: 'btn btn-sm',
-              text: `信任 @${targetHandle}`,
+              text: '信任',
+              title: `信任 @${targetHandle}`,
               onClick: () => {
                 const actionPromise = sendMessage({
                   type: 'WHITELIST_ACCOUNT',
@@ -552,7 +567,8 @@
             el('button', {
               type: 'button',
               className: 'btn btn-sm btn-danger',
-              text: `拉黑 @${targetHandle}`,
+              text: '拉黑',
+              title: `拉黑 @${targetHandle}`,
               onClick: async (e) => {
                 const btnEl = e.currentTarget;
                 if (btnEl) btnEl.disabled = true;
@@ -598,28 +614,18 @@
           },
         },
         [
-          el('div', { className: 'audit-head' }, [
-            el('div', { className: 'audit-identity' }, headTags),
-            el('div', { className: 'audit-identity' }, [
-              entry.tweetId && /^\d+$/.test(String(entry.tweetId)) && primaryHandle
-                ? el('a', {
-                    href: `https://x.com/${primaryHandle}/status/${entry.tweetId}`,
-                    target: '_blank',
-                    rel: 'noopener noreferrer',
-                    text: '查看原推',
-                  })
-                : null,
-              el('span', { className: 'audit-time', text: formatTime(entry.interceptedAt) }),
-            ]),
+          el('div', { className: 'audit-content' }, [
+            el('div', { className: 'audit-identity' }, identity),
+            entry.text ? el('div', { className: 'audit-text', text: entry.text, title: entry.text }) : null,
+            entry.quotedText || entry.quotedHandle
+              ? el('div', {
+                  className: 'audit-quote',
+                  title: entry.quotedText,
+                  text: `引用${entry.quotedHandle ? ` @${entry.quotedHandle}` : ''}：${entry.quotedText || '(无正文)'}`,
+                })
+              : null,
           ]),
-          entry.text ? el('div', { className: 'audit-text', text: entry.text }) : null,
-          entry.quotedText || entry.quotedHandle
-            ? el('div', {
-                className: 'audit-quote',
-                text: `引用${entry.quotedHandle ? ` @${entry.quotedHandle}` : ''}：${entry.quotedText || '(无正文)'}`,
-              })
-            : null,
-          el('div', { className: 'audit-foot' }, [el('div', { className: 'audit-actions' }, actionButtons)]),
+          el('div', { className: 'audit-actions' }, actionButtons),
         ]
       );
       container.appendChild(rowNode);
@@ -751,7 +757,8 @@
           el('button', {
             type: 'button',
             className: 'btn btn-sm',
-            text: '移出白名单',
+            text: '移出',
+            title: `将 @${handle} 移出白名单`,
             onClick: () => {
               const actionPromise = sendMessage({ type: 'REMOVE_WHITELIST', handle });
               runAccountRemoval({
@@ -770,7 +777,8 @@
             el('button', {
               type: 'button',
               className: 'btn btn-sm',
-              text: '移出黑名单',
+              text: '移出',
+              title: `将 @${handle} 移出黑名单`,
               onClick: () => {
                 const actionPromise = sendMessage({ type: 'UNBLOCK_ACCOUNT', payload: { handle } });
                 runAccountRemoval({
@@ -789,7 +797,8 @@
             el('button', {
               type: 'button',
               className: 'btn btn-sm',
-              text: `信任 @${handle}`,
+              text: '信任',
+              title: `信任 @${handle}`,
               onClick: () => {
                 const actionPromise = sendMessage({ type: 'WHITELIST_ACCOUNT', payload: { handle } });
                 runAccountRemoval({
@@ -823,10 +832,8 @@
             rel: 'noopener noreferrer',
             text: `@${handle}`,
           }),
-          showSubSplits || wlSet.has(handle)
-            ? el('span', { className: wlSet.has(handle) ? 'tag ok' : 'tag', text: originText })
-            : null,
-          !wlSet.has(handle) ? el('span', { className: 'tag', text: `已拦 ${hitCount} 条` }) : null,
+          el('span', { className: 'row-meta', text: originText }),
+          !wlSet.has(handle) ? el('span', { className: 'row-meta', text: `已拦 ${hitCount} 条` }) : null,
         ]),
         el('div', { className: 'audit-actions' }, btns),
       ]);

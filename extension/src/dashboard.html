@@ -46,12 +46,11 @@
         <h2 class="page-title">最近拦截</h2>
       </div>
 
-      <div class="toolbar">
-        <input type="text" class="grow" id="auditSearchInput" aria-label="搜索最近拦截记录" placeholder="搜索 @账号或推文内容" />
-        <span class="toolbar-meta" id="auditListMeta"></span>
-      </div>
-
       <div class="sheet">
+        <div class="sheet-toolbar">
+          <input type="text" class="grow" id="auditSearchInput" aria-label="搜索最近拦截记录" placeholder="搜索 @账号或推文内容" />
+          <span class="toolbar-meta" id="auditListMeta"></span>
+        </div>
         <div id="auditList" class="ledger-list">
           <div class="empty-state">正在读取拦截记录…</div>
         </div>
@@ -65,32 +64,26 @@
       </div>
 
       <div class="sheet">
-        <label class="field-label" for="manualAccountInput">手动添加账号</label>
-        <div class="toolbar toolbar-tight">
-          <input type="text" class="grow" id="manualAccountInput" placeholder="例如 spam_bot" />
-          <button type="button" class="btn" id="manualWhitelistBtn">加入信任白名单</button>
-          <button type="button" class="btn btn-danger" id="manualBlockBtn">拉黑账号</button>
+        <div class="sheet-toolbar">
+          <div class="account-add">
+            <input type="text" class="grow" id="manualAccountInput" aria-label="手动添加账号" placeholder="添加账号，例如 @spam_bot" />
+            <button type="button" class="btn" id="manualWhitelistBtn">加入白名单</button>
+            <button type="button" class="btn btn-danger" id="manualBlockBtn">拉黑</button>
+          </div>
+          <div id="accountActionMsg" class="feedback-banner" role="status" style="display: none;"></div>
+          <div class="sub-tabs" id="accountSubTabs">
+            <button type="button" class="sub-tab active" data-acct-tab="effective">生效黑名单</button>
+            <button type="button" class="sub-tab" data-acct-tab="local">本地拉黑 (<span id="cntLocal">0</span>)</button>
+            <button type="button" class="sub-tab" data-acct-tab="remote">云端黑名单</button>
+            <button type="button" class="sub-tab" data-acct-tab="whitelist">信任白名单 (<span id="cntWhitelist">0</span>)</button>
+          </div>
+          <div class="list-tools">
+            <input type="text" class="list-search" id="accountSearchInput" aria-label="筛选当前账号列表" placeholder="筛选账号…" />
+            <button type="button" class="btn" id="exportDataBtn">导出 JSON</button>
+            <button type="button" class="btn" id="importDataBtn">导入 JSON</button>
+            <input type="file" id="importFileInput" accept="application/json,.json" style="display: none;" />
+          </div>
         </div>
-        <div id="accountActionMsg" class="feedback-banner" role="status" style="display: none;"></div>
-      </div>
-
-      <div class="list-bar">
-        <div class="sub-tabs" id="accountSubTabs">
-          <button type="button" class="sub-tab active" data-acct-tab="effective">生效黑名单</button>
-          <button type="button" class="sub-tab" data-acct-tab="local">本地拉黑 (<span id="cntLocal">0</span>)</button>
-          <button type="button" class="sub-tab" data-acct-tab="remote">云端黑名单</button>
-          <button type="button" class="sub-tab" data-acct-tab="whitelist">信任白名单 (<span id="cntWhitelist">0</span>)</button>
-        </div>
-
-        <div class="list-tools">
-          <input type="text" class="list-search" id="accountSearchInput" aria-label="筛选当前账号列表" placeholder="筛选账号…" />
-          <button type="button" class="btn" id="exportDataBtn">导出 JSON</button>
-          <button type="button" class="btn" id="importDataBtn">导入 JSON</button>
-          <input type="file" id="importFileInput" accept="application/json,.json" style="display: none;" />
-        </div>
-      </div>
-
-      <div class="sheet">
         <div id="accountsList" class="ledger-list">
           <div class="empty-state">正在读取账号列表…</div>
         </div>
