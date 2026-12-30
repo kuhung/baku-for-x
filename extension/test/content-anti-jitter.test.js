@@ -512,7 +512,10 @@ test('manifest runs at document_start and content.css enforces zero-height expan
   const css = readFileSync(resolve(EXT_DIR, 'src/content.css'), 'utf8');
   assert.match(css, /\.antislop-report-wrap\.antislop-in-actionbar\s*\{[^}]*height:\s*20px;/s);
   assert.match(css, /\.antislop-report-wrap\.antislop-in-actionbar\s+\.antislop-report-trigger\s*\{[^}]*margin:\s*-4px 0;/s);
-  assert.match(css, /article\[data-antislop-state="collapsing"\]\.antislop-auto-collapsing\s*\{[^}]*max-height:\s*0\s*!important;/s);
+  assert.match(css, /article\[data-antislop-state="collapsing"\]\.antislop-auto-collapsing\s*\{[^}]*opacity:\s*0\s*!important;/s);
+  assert.doesNotMatch(css, /article\[data-antislop-state="collapsing"\]\.antislop-auto-collapsing\s*\{[^}]*max-height:/s);
+  assert.doesNotMatch(css, /article\[data-antislop-state="eating"\]\.antislop-eating-collapsing\s*\{[^}]*max-height:/s);
+  assert.match(css, /article\[data-antislop-state="hidden"\][^}]*overflow-anchor:\s*none/s);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*article\[data-antislop-state="collapsing"\]/s);
 });
 
@@ -1338,6 +1341,117 @@ test('sync above-viewport hide, top-straddling async collapse, and mode switch s
     assert.equal(aboveSync.article.getAttribute('data-antislop-state'), 'masked');
     assert.equal(harness.winObj.scrollY, 400);
     assert.equal(anchor.article.getBoundingClientRect().top, 100);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('delayed virtual-list reflow and concurrent user scrolling preserve user scroll while compensating collapse shift', async () => {
+  const settings = { enabled: true, displayMode: 'hide', aiScanScope: 'all' };
+  let resolveBatch;
+  const batchPromise = new Promise((resolve) => { resolveBatch = resolve; });
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings },
+    onMessage: (msg) => {
+      if (msg.type === 'GET_CLIENT_SNAPSHOT') return makeSnapshot({ settings });
+      if (msg.type === 'CLASSIFY_BATCH') return batchPromise;
+      return { ok: true };
+    },
+  });
+
+  // Simulate X virtual list where translateY reflow happens asynchronously ~70ms AFTER display:none
+  let virtualListReflowed = false;
+  harness.winObj.scrollY = 500;
+
+  const straddling = harness.makeTweetCell({ tweetId: '668001', handle: 'top_slop', text: 'Top straddling slop post' });
+  const anchor = harness.makeTweetCell({ tweetId: '668002', handle: 'keep_user', text: 'Anchor post in viewport' });
+
+  straddling.article.getBoundingClientRect = () => {
+    const collapsed = straddling.article.getAttribute('data-antislop-state') === 'hidden';
+    const top = 420 - harness.winObj.scrollY;
+    return { top, bottom: collapsed ? top : top + 200, height: collapsed ? 0 : 200, left: 0, right: 600, width: 600 };
+  };
+  anchor.article.getBoundingClientRect = () => {
+    const docTop = virtualListReflowed ? 420 : 620;
+    const top = docTop - harness.winObj.scrollY;
+    return { top, bottom: top + 160, height: 160, left: 0, right: 600, width: 600 };
+  };
+
+  harness.timeline.appendChild(straddling.cell);
+  harness.timeline.appendChild(anchor.cell);
+  harness.boot();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    resolveBatch({
+      results: [
+        { tweetId: '668001', handle: 'top_slop', matchedHandle: 'top_slop', verdict: 'SLOP', scope: 'TWEET', source: 'ai_model' },
+        { tweetId: '668002', handle: 'keep_user', matchedHandle: 'keep_user', verdict: 'ALLOW', scope: 'TWEET', source: 'ai_model' },
+      ],
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // Top-straddling post collapses atomically (never enters multi-frame collapsing state)
+    assert.equal(straddling.article.getAttribute('data-antislop-state'), 'hidden');
+    // Before X virtual list reflows, scrollY has not prematurely jumped
+    assert.equal(harness.winObj.scrollY, 500);
+
+    // User scrolls down +80px while X virtual list is still pending reflow
+    harness.winObj.scrollY = 580;
+    harness.emitWindowEvent('wheel');
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    // User scroll must NOT be fought
+    assert.equal(harness.winObj.scrollY, 580);
+
+    // Now X virtual list finally reflows (-200px translateY shift) 70ms later
+    virtualListReflowed = true;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    // Collapse shift (-200px) is compensated while user's +80px scroll is 100% preserved (580 - 200 = 380)
+    assert.equal(harness.winObj.scrollY, 380);
+    // Anchor sits at 620 - 580 = 40px (exact spot user scrolled it to, zero jump)
+    assert.equal(anchor.article.getBoundingClientRect().top, 40);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('mounting blacklisted tweet below viewport does not trigger scroll stabilization frames', async () => {
+  const settings = { enabled: true, displayMode: 'hide', flywheelEnabled: false };
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings, antislop_local_blacklist: ['below_bot'] },
+    onMessage: (msg) => (
+      msg.type === 'GET_CLIENT_SNAPSHOT'
+        ? makeSnapshot({ settings, effectiveFlywheelUrl: '', localBlacklist: ['below_bot'] })
+        : { ok: true }
+    ),
+  });
+
+  harness.winObj.scrollY = 400;
+  const anchor = harness.makeTweetCell({ tweetId: '669001', handle: 'good_user', text: 'Visible anchor post' });
+  anchor.article._rect = { top: 100, bottom: 260, height: 160, left: 0, right: 600, width: 600 };
+  harness.timeline.appendChild(anchor.cell);
+
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+
+    let scheduledFrames = 0;
+    const origRaf = harness.winObj.requestAnimationFrame;
+    harness.winObj.requestAnimationFrame = (cb) => {
+      scheduledFrames += 1;
+      return origRaf(cb);
+    };
+
+    const belowBot = harness.makeTweetCell({ tweetId: '669002', handle: 'below_bot', text: 'Offscreen below viewport' });
+    belowBot.article._rect = { top: 1200, bottom: 1360, height: 160, left: 0, right: 600, width: 600 };
+    harness.timeline.appendChild(belowBot.cell);
+
+    await new Promise((resolve) => queueMicrotask(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    assert.equal(belowBot.article.getAttribute('data-antislop-state'), 'hidden');
+    assert.equal(scheduledFrames, 0);
+    assert.equal(harness.winObj.scrollY, 400);
   } finally {
     harness.cleanup();
   }

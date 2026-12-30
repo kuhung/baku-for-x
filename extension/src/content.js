@@ -29,7 +29,9 @@
   const AI_QUEUE_DEBOUNCE_MS = 60;
   const LOCAL_INTERCEPT_DEBOUNCE_MS = 250;
   const FALLBACK_SCAN_DEBOUNCE_MS = 150;
-  const AUTO_COLLAPSE_MS = 190;
+  const AUTO_COLLAPSE_MS = 120;
+  const EAT_FADE_DELAY_MS = 440;
+  const EAT_FINISH_DELAY_MS = 580;
 
   const getExtUrl = (path) =>
     typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function'
@@ -394,7 +396,6 @@
     }
     articleEl.classList?.remove?.('antislop-auto-collapsing');
     if (articleEl.getAttribute?.('data-antislop-state') === 'collapsing') {
-      if (articleEl.style) articleEl.style.maxHeight = '';
       articleEl.removeAttribute('data-antislop-state');
     }
   }
@@ -409,9 +410,6 @@
       eatingControllers.delete(articleEl);
     }
     articleEl.classList?.remove?.('antislop-eating-collapsing');
-    if (articleEl.style) {
-      articleEl.style.maxHeight = '';
-    }
     if (articleEl.getAttribute?.('data-antislop-state') === 'eating') {
       articleEl.removeAttribute('data-antislop-state');
     }
@@ -993,22 +991,12 @@
       }
       scrollWatcher.checkUnexpectedScroll();
       const curRect = articleEl.getBoundingClientRect();
-      const startH = Math.max(0, Math.round(curRect.height));
-      const shouldCompensate = !ctrl.userTookOver && (window.scrollY || 0) > 20 && curRect.bottom > 0 && curRect.top < 0;
-      if (shouldCompensate) {
+      if (!ctrl.userTookOver && (window.scrollY || 0) > 0 && curRect.top < 0) {
         anchorInfo = pickViewportAnchor(new Set([articleEl]));
       }
-      articleEl.style.maxHeight = `${startH}px`;
-      void articleEl.offsetHeight;
+      // Pure opacity fade-out: keep natural height untouched until final atomic hide so X's virtual list ResizeObserver never thrashes.
       articleEl.classList.add('antislop-eating-collapsing');
-      if (anchorInfo?.anchorEl && typeof requestAnimationFrame === 'function') {
-        stabilizeAnchorAcrossFrames(anchorInfo.anchorEl, anchorInfo.anchorBeforeTop, {
-          anchorItem: anchorInfo.anchorItem,
-          maxFrames: 18,
-          timeoutMs: 260,
-        });
-      }
-    }, 440);
+    }, EAT_FADE_DELAY_MS);
 
     const tFinish = setTimeout(() => {
       ctrl.cleanupScrollWatch?.();
@@ -1021,24 +1009,29 @@
       }
       scrollWatcher.checkUnexpectedScroll();
       const userTookOver = ctrl.userTookOver;
+      const curRect = articleEl.getBoundingClientRect();
       const finishAnchor = userTookOver
         ? null
-        : anchorInfo || ((window.scrollY || 0) > 20 && articleEl.getBoundingClientRect().top < 0 ? pickViewportAnchor(new Set([articleEl])) : null);
+        : anchorInfo || ((window.scrollY || 0) > 0 && curRect.top < 0 ? pickViewportAnchor(new Set([articleEl])) : null);
       articleEl.classList.remove('antislop-eating-collapsing');
-      articleEl.style.maxHeight = '';
       eatStage.remove();
       applyDecision(articleEl, targetItem, decision, fp, { animate: false });
+      updateHiddenStreakIndicators({ skipStabilize: true });
       if (!userTookOver && finishAnchor?.anchorEl && finishAnchor.anchorEl.isConnected) {
-        const drift = finishAnchor.anchorEl.getBoundingClientRect().top - finishAnchor.anchorBeforeTop;
-        if (Math.abs(drift) > 2) compensateScrollBy(drift);
-        if (typeof requestAnimationFrame === 'function') {
-          stabilizeAnchorAcrossFrames(finishAnchor.anchorEl, finishAnchor.anchorBeforeTop, {
-            anchorItem: finishAnchor.anchorItem,
-          });
+        const curDocY = finishAnchor.anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
+        const shift = curDocY - finishAnchor.anchorDocY;
+        if (Math.abs(shift) > 1 && Math.abs(shift) <= 4000) {
+          compensateScrollBy(shift);
+          finishAnchor.anchorDocY = finishAnchor.anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
         }
+        stabilizeAnchorAcrossFrames(finishAnchor.anchorEl, finishAnchor.anchorBeforeTop, {
+          anchorItem: finishAnchor.anchorItem,
+          anchorCell: finishAnchor.anchorCell,
+          initialDocY: finishAnchor.anchorDocY,
+          respectUserTakeover: true,
+        });
       }
-      updateHiddenStreakIndicators({ skipStabilize: userTookOver });
-    }, 640);
+    }, EAT_FINISH_DELAY_MS);
 
     ctrl.timers.push(tCollapse, tFinish);
     await reportPromise;
@@ -1386,7 +1379,7 @@
     }
   }
 
-  function collapseArticleSmoothly(articleEl, item, result, fingerprint, startHeight) {
+  function collapseArticleSmoothly(articleEl, item, result, fingerprint) {
     if (!articleEl?.isConnected) return;
     const fp = fingerprint || computeFingerprint(item);
     const targetItem = item;
@@ -1397,8 +1390,7 @@
       result,
       renderedKey: 'hidden',
     });
-    const h = Math.max(0, Math.round(Number(startHeight) || 0));
-    articleEl.style.maxHeight = `${h}px`;
+    // Fade opacity only while keeping layout height fixed, then hide atomically in one layout change.
     articleEl.setAttribute('data-antislop-state', 'collapsing');
 
     const ctrl = { cancelled: false, rafId: null, timerId: null };
@@ -1422,11 +1414,17 @@
         processArticle(articleEl, { forceReprocess: true });
         return;
       }
-      articleEl.classList.remove('antislop-auto-collapsing');
-      articleEl.style.maxHeight = '';
-      articleEl.setAttribute('data-antislop-state', 'hidden');
-      confirmPageInterception(articleEl, targetItem);
-      updateHiddenStreakIndicators();
+      const finishHide = () => {
+        articleEl.classList.remove('antislop-auto-collapsing');
+        articleEl.setAttribute('data-antislop-state', 'hidden');
+        confirmPageInterception(articleEl, targetItem);
+        updateHiddenStreakIndicators({ skipStabilize: true });
+      };
+      if ((window.scrollY || 0) > 0 && articleEl.getBoundingClientRect().top < 0) {
+        withScrollAnchorPreserved(new Set([articleEl]), finishHide);
+      } else {
+        finishHide();
+      }
     }, AUTO_COLLAPSE_MS);
   }
 
@@ -1731,7 +1729,7 @@
   }
 
   function compensateScrollBy(deltaY) {
-    if (!Number.isFinite(deltaY) || Math.abs(deltaY) <= 2) return;
+    if (!Number.isFinite(deltaY) || Math.abs(deltaY) <= 1) return;
     window.scrollBy(0, deltaY);
     lastWrittenScrollY = window.scrollY || 0;
   }
@@ -1820,21 +1818,44 @@
       anchorBeforeTop = fallbackTop;
       anchorItem = fallbackItem;
     }
-    return anchorEl ? { anchorEl, anchorBeforeTop, anchorItem } : null;
+    if (!anchorEl) return null;
+    const anchorCell = anchorEl.closest?.('[data-testid="cellInnerDiv"], li[data-index]') || null;
+    return {
+      anchorEl,
+      anchorCell,
+      anchorBeforeTop,
+      anchorDocY: anchorBeforeTop + (window.scrollY || 0),
+      anchorItem,
+    };
   }
 
-  function stabilizeAnchorAcrossFrames(anchorEl, initialTop, { anchorItem = null, maxFrames = 2, timeoutMs = 100 } = {}) {
+  function stabilizeAnchorAcrossFrames(
+    anchorEl,
+    initialTop,
+    {
+      anchorItem = null,
+      anchorCell = null,
+      initialDocY = null,
+      settleFrames = 3,
+      timeoutMs = 450,
+      respectUserTakeover = false,
+    } = {}
+  ) {
     cancelActiveStabilization();
     let cancelled = false;
-    let anchorBeforeTop = initialTop;
-    let remainingFrames = maxFrames;
+    let anchorDocY = Number.isFinite(initialDocY) ? initialDocY : initialTop + (window.scrollY || 0);
+    let didCompensate = false;
+    let remainingSettleFrames = settleFrames;
     let rafId = null;
     let cleanupTimer = null;
+    let styleObserver = null;
 
-    const cleanupScrollWatch = attachUserScrollWatcher(() => {
-      cancelled = true;
-      cleanup();
-    }, window.scrollY || 0);
+    const cleanupScrollWatch = respectUserTakeover
+      ? attachUserScrollWatcher(() => {
+          cancelled = true;
+          cleanup();
+        }, window.scrollY || 0)
+      : null;
 
     const cleanup = () => {
       cancelled = true;
@@ -1844,42 +1865,84 @@
       rafId = null;
       if (cleanupTimer) clearTimeout(cleanupTimer);
       cleanupTimer = null;
-      cleanupScrollWatch();
+      if (styleObserver) {
+        styleObserver.disconnect();
+        styleObserver = null;
+      }
+      cleanupScrollWatch?.();
       if (activeStabilization?.cancel === cleanup) {
         activeStabilization = null;
       }
     };
 
-    activeStabilization = { cancel: cleanup };
-    cleanupTimer = setTimeout(cleanup, timeoutMs);
-
-    const step = () => {
-      rafId = null;
-      if (cancelled || !anchorEl.isConnected || cleanupScrollWatch.checkUnexpectedScroll()) {
+    const syncAnchor = () => {
+      if (cancelled || !anchorEl.isConnected) {
         cleanup();
-        return;
+        return false;
+      }
+      if (cleanupScrollWatch?.checkUnexpectedScroll?.()) {
+        cleanup();
+        return false;
       }
       if (anchorItem) {
         const curItem = processedArticles.get(anchorEl)?.item || extractTweetData(anchorEl);
         if (!isSameTweetNode(curItem, anchorItem)) {
           cleanup();
+          return false;
+        }
+      }
+      // Track document-space Y (rect.top + scrollY) so user scrolling produces 0 shift while X virtual-list translateY collapse is compensated 1:1.
+      const curDocY = anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
+      const shift = curDocY - anchorDocY;
+      if (Math.abs(shift) > 4000) {
+        cleanup();
+        return false;
+      }
+      if (Math.abs(shift) > 1) {
+        compensateScrollBy(shift);
+        anchorDocY = anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
+        didCompensate = true;
+        remainingSettleFrames = settleFrames;
+      }
+      return true;
+    };
+
+    activeStabilization = { cancel: cleanup };
+    cleanupTimer = setTimeout(cleanup, timeoutMs);
+
+    const cellToWatch = anchorCell || anchorEl.closest?.('[data-testid="cellInnerDiv"], li[data-index]') || null;
+    if (cellToWatch && typeof MutationObserver === 'function') {
+      // Intercept X virtual-list translateY updates in the same microtask before browser paint (0-frame flash).
+      styleObserver = new MutationObserver((mutations) => {
+        if (cancelled) return;
+        for (const m of mutations) {
+          if (m.type === 'attributes') {
+            syncAnchor();
+            return;
+          }
+        }
+      });
+      styleObserver.observe(cellToWatch, { attributes: true, attributeFilter: ['style'] });
+    }
+
+    const step = () => {
+      rafId = null;
+      if (!syncAnchor()) return;
+      if (didCompensate) {
+        remainingSettleFrames -= 1;
+        if (remainingSettleFrames <= 0) {
+          cleanup();
           return;
         }
       }
-      const drift = anchorEl.getBoundingClientRect().top - anchorBeforeTop;
-      if (Math.abs(drift) > 2) {
-        compensateScrollBy(drift);
-        anchorBeforeTop = anchorEl.getBoundingClientRect().top;
-      }
-      remainingFrames -= 1;
-      if (remainingFrames > 0) {
+      if (!cancelled && typeof requestAnimationFrame === 'function') {
         rafId = requestAnimationFrame(step);
-      } else {
-        cleanup();
       }
     };
 
-    rafId = requestAnimationFrame(step);
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(step);
+    }
   }
 
   function countCollapsedLayoutNodes() {
@@ -1889,22 +1952,36 @@
     );
   }
 
-  function withScrollAnchorPreserved(excludeSet, mutateFn, { maxFrames = 4, timeoutMs = 120 } = {}) {
+  function hasTargetAboveAnchor(excludeSet, anchorBeforeTop) {
+    if (!excludeSet) return true;
+    for (const node of excludeSet) {
+      if (!node || typeof node.getBoundingClientRect !== 'function') continue;
+      const r = node.getBoundingClientRect();
+      if (r.top < anchorBeforeTop) return true;
+    }
+    return false;
+  }
+
+  function withScrollAnchorPreserved(excludeSet, mutateFn, { settleFrames = 3, timeoutMs = 450 } = {}) {
     const scrollY = window.scrollY || 0;
-    const anchorInfo = scrollY > 20 ? pickViewportAnchor(excludeSet) : null;
+    const anchorInfo = scrollY > 0 ? pickViewportAnchor(excludeSet) : null;
     const beforeCount = anchorInfo ? countCollapsedLayoutNodes() : 0;
+    const mayAffectAnchor = anchorInfo ? hasTargetAboveAnchor(excludeSet, anchorInfo.anchorBeforeTop) : false;
     mutateFn();
     if (!anchorInfo?.anchorEl || !anchorInfo.anchorEl.isConnected) return;
-    const drift = anchorInfo.anchorEl.getBoundingClientRect().top - anchorInfo.anchorBeforeTop;
+    const curDocY = anchorInfo.anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
+    const shift = curDocY - anchorInfo.anchorDocY;
     const layoutChanged = countCollapsedLayoutNodes() !== beforeCount;
-    if (Math.abs(drift) > 2) {
-      compensateScrollBy(drift);
-      anchorInfo.anchorBeforeTop = anchorInfo.anchorEl.getBoundingClientRect().top;
+    if (Math.abs(shift) > 1 && Math.abs(shift) <= 4000) {
+      compensateScrollBy(shift);
+      anchorInfo.anchorDocY = anchorInfo.anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
     }
-    if ((Math.abs(drift) > 2 || layoutChanged) && typeof requestAnimationFrame === 'function') {
+    if (Math.abs(shift) > 1 || (layoutChanged && mayAffectAnchor)) {
       stabilizeAnchorAcrossFrames(anchorInfo.anchorEl, anchorInfo.anchorBeforeTop, {
         anchorItem: anchorInfo.anchorItem,
-        maxFrames,
+        anchorCell: anchorInfo.anchorCell,
+        initialDocY: anchorInfo.anchorDocY,
+        settleFrames,
         timeoutMs,
       });
     }
@@ -1914,6 +1991,7 @@
     const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
     const scrollY = window.scrollY || 0;
     const aboveEntries = [];
+    const topStraddlingEntries = [];
     const visibleEntries = [];
     const belowEntries = [];
 
@@ -1921,6 +1999,8 @@
       const rect = entry.articleEl.getBoundingClientRect();
       if (rect.bottom <= 0) {
         aboveEntries.push({ ...entry, rect });
+      } else if (rect.top < 0 && rect.bottom > 0) {
+        topStraddlingEntries.push({ ...entry, rect });
       } else if (vh > 0 && rect.top >= vh) {
         belowEntries.push({ ...entry, rect });
       } else {
@@ -1930,10 +2010,8 @@
 
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
     const hasAboveHide = aboveEntries.some(({ item, match }) => shouldCompletelyHide(item, match));
-    const hasTopStraddlingHide = visibleEntries.some(
-      ({ rect, item, match }) => rect.top < 0 && rect.bottom > 0 && shouldCompletelyHide(item, match)
-    );
-    const needsAnchor = (hasAboveHide || hasTopStraddlingHide) && scrollY > 20;
+    const hasTopStraddlingHide = topStraddlingEntries.some(({ item, match }) => shouldCompletelyHide(item, match));
+    const needsAnchor = (hasAboveHide || hasTopStraddlingHide) && scrollY > 0;
     const anchorInfo = needsAnchor ? pickViewportAnchor(slopArticleSet) : null;
 
     if (typeof beforeHide === 'function') beforeHide();
@@ -1944,12 +2022,19 @@
     for (const entry of aboveEntries) {
       applyDecision(entry.articleEl, entry.item, entry.match, entry.fingerprint, { animate: false });
     }
-    let hasCollapsingVisible = false;
+    // Top-straddling posts collapse atomically (never multi-frame) so X's ResizeObserver reflows once and anchor stabilization eliminates 100% of jitter.
+    for (const entry of topStraddlingEntries) {
+      if (shouldCompletelyHide(entry.item, entry.match)) {
+        blurFocusInside(entry.articleEl);
+        applyDecision(entry.articleEl, entry.item, entry.match, entry.fingerprint, { animate: false });
+      } else {
+        applyDecision(entry.articleEl, entry.item, entry.match, entry.fingerprint, { animate: !reducedMotion });
+      }
+    }
     for (const entry of visibleEntries) {
       if (shouldCompletelyHide(entry.item, entry.match) && !reducedMotion && entry.rect.height > 0) {
-        hasCollapsingVisible = true;
         blurFocusInside(entry.articleEl);
-        collapseArticleSmoothly(entry.articleEl, entry.item, entry.match, entry.fingerprint, entry.rect.height);
+        collapseArticleSmoothly(entry.articleEl, entry.item, entry.match, entry.fingerprint);
       } else {
         if (shouldCompletelyHide(entry.item, entry.match)) blurFocusInside(entry.articleEl);
         applyDecision(entry.articleEl, entry.item, entry.match, entry.fingerprint, { animate: !reducedMotion });
@@ -1957,18 +2042,17 @@
     }
 
     if (anchorInfo?.anchorEl && anchorInfo.anchorEl.isConnected) {
-      const immediateDrift = anchorInfo.anchorEl.getBoundingClientRect().top - anchorInfo.anchorBeforeTop;
-      if (Math.abs(immediateDrift) > 2) {
-        compensateScrollBy(immediateDrift);
-        anchorInfo.anchorBeforeTop = anchorInfo.anchorEl.getBoundingClientRect().top;
+      const curDocY = anchorInfo.anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
+      const immediateShift = curDocY - anchorInfo.anchorDocY;
+      if (Math.abs(immediateShift) > 1 && Math.abs(immediateShift) <= 4000) {
+        compensateScrollBy(immediateShift);
+        anchorInfo.anchorDocY = anchorInfo.anchorEl.getBoundingClientRect().top + (window.scrollY || 0);
       }
-      if (typeof requestAnimationFrame === 'function') {
-        stabilizeAnchorAcrossFrames(anchorInfo.anchorEl, anchorInfo.anchorBeforeTop, {
-          anchorItem: anchorInfo.anchorItem,
-          maxFrames: hasTopStraddlingHide && hasCollapsingVisible ? 18 : 2,
-          timeoutMs: hasTopStraddlingHide && hasCollapsingVisible ? 260 : 100,
-        });
-      }
+      stabilizeAnchorAcrossFrames(anchorInfo.anchorEl, anchorInfo.anchorBeforeTop, {
+        anchorItem: anchorInfo.anchorItem,
+        anchorCell: anchorInfo.anchorCell,
+        initialDocY: anchorInfo.anchorDocY,
+      });
     }
   }
 

@@ -75,11 +75,15 @@
 
 article[data-antislop-state="hidden"] {
   display: none !important;
+  overflow-anchor: none !important;
+}
+
+:is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="hidden"]):not(:has(article:not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) {
+  overflow-anchor: none !important;
 }
 
 :is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="hidden"]):not(:has(article:not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) > div,
-:is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="collapsing"].antislop-auto-collapsing):not(:has(article:not([data-antislop-state="collapsing"]):not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) > div,
-:is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="eating"].antislop-eating-collapsing):not(:has(article:not([data-antislop-state="eating"]):not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) > div {
+:is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="hidden"]):not(:has(article:not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) div:has(article[data-antislop-state="hidden"]) {
   border-bottom-width: 0 !important;
   border-top-width: 0 !important;
   padding-top: 0 !important;
@@ -320,23 +324,15 @@ article.antislop-peek-highlight {
 }
 
 article[data-antislop-state="collapsing"] {
-  overflow: hidden !important;
+  overflow: clip !important;
   overflow-anchor: none !important;
   pointer-events: none !important;
   user-select: none !important;
-  transition:
-    max-height 180ms var(--antislop-ease-out),
-    opacity 140ms ease-out !important;
+  transition: opacity 110ms ease-out !important;
 }
 
 article[data-antislop-state="collapsing"].antislop-auto-collapsing {
-  max-height: 0 !important;
-  min-height: 0 !important;
   opacity: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
 }
 
 .antislop-mask-overlay.is-entering {
@@ -362,16 +358,8 @@ article[data-antislop-state="eating"] > *:not(.antislop-eat-stage) {
 }
 
 article[data-antislop-state="eating"].antislop-eating-collapsing {
-  max-height: 0 !important;
-  min-height: 0 !important;
   opacity: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-  transition:
-    max-height 200ms var(--antislop-ease-out),
-    opacity 180ms ease-out;
+  transition: opacity 130ms ease-out;
 }
 
 .antislop-eat-stage {

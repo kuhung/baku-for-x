@@ -1,4 +1,4 @@
-# Baku for X Slop 应用商店发布说明（v0.2.5.1）
+# Baku for X Slop 应用商店发布说明（v0.2.5.2）
 
 核对日期：2026-12-30
 
@@ -11,7 +11,7 @@
 | 字段 | 填写内容 |
 |---|---|
 | 扩展名称 | `Baku for X Slop`（由 `manifest.json` 的 `__MSG_extName__` 自动读取） |
-| 版本号 | `0.2.5.1` |
+| 版本号 | `0.2.5.2` |
 | 语言 | 勾选 `中文 (简体)` 与 `中文 (繁体)`（移除纯英文列表项，与产品界面及文案一致） |
 | 分类 | Social Networking / 社交通讯 |
 | 官方网站 / 开源仓库 | `https://github.com/kuhung/baku-for-x` |
