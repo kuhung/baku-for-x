@@ -30,13 +30,16 @@ function formatSize(bytes) {
   return `${(kib / 1024).toFixed(2)} MiB`;
 }
 
-// 1. Validate versions match and are SemVer X.Y.Z
+// 1. Validate versions match (allow 4-part hotfix X.Y.Z.W in manifest.json matching package.json X.Y.Z)
 const pkg = readJson(join(ROOT, 'package.json'));
 const manifest = readJson(join(EXT_DIR, 'manifest.json'));
 const semverRe = /^\d+\.\d+\.\d+$/;
+const extVersionRe = /^\d+\.\d+\.\d+(?:\.\d+)?$/;
 if (!semverRe.test(pkg.version || '')) fail(`package.json version 非标准 X.Y.Z: ${pkg.version}`);
-if (!semverRe.test(manifest.version || '')) fail(`extension/manifest.json version 非标准 X.Y.Z: ${manifest.version}`);
-if (pkg.version !== manifest.version) {
+if (!extVersionRe.test(manifest.version || '')) fail(`extension/manifest.json version 非标准 X.Y.Z[.W]: ${manifest.version}`);
+const versionMatches =
+  pkg.version === manifest.version || manifest.version.startsWith(`${pkg.version}.`);
+if (!versionMatches) {
   fail(`版本号不一致: package.json=${pkg.version}, extension/manifest.json=${manifest.version}`);
 }
 const version = manifest.version;

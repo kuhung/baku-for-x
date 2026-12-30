@@ -67,7 +67,7 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
     let m;
     while ((m = attrRe.exec(rest))) {
       const attrName = m[1].trim();
-      const op = m[2] || (m[3] !== undefined ? '=' : null);
+      const op = m[2] ? `${m[2]}=` : (m[3] !== undefined ? '=' : null);
       const expected = m[3];
       const actual = node.getAttribute(attrName);
       if (op === null) {
@@ -237,11 +237,12 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
     removeEventListener(type, fn) {
       this._listeners.get(type)?.delete(fn);
     }
-    click() {
-      const event = { preventDefault() {}, stopPropagation() {} };
+    click(extra = {}) {
+      const event = { preventDefault() {}, stopPropagation() {}, ...extra };
       return Promise.all(Array.from(this._listeners.get('click') || [], (listener) => listener(event)));
     }
     focus() {}
+    scrollIntoView() {}
     getBoundingClientRect() {
       return { ...this._rect };
     }
@@ -448,7 +449,7 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
     getComputedStyle: () => ({ backgroundColor: 'rgb(21, 32, 43)' }),
     setTimeout,
     clearTimeout,
-    requestAnimationFrame: winObj.requestAnimationFrame,
+    requestAnimationFrame: (cb) => winObj.requestAnimationFrame(cb),
     cancelAnimationFrame: winObj.cancelAnimationFrame,
     queueMicrotask,
   });
@@ -466,10 +467,22 @@ function createHarnessDom({ pathname = '/home', storageData = {}, onMessage = nu
     describePageStatus: winObj.AntiSlopShared.describePageStatus,
     makeTweetCell,
     emitStorageChange,
+    emitWindowEvent(type, event = {}) {
+      for (const fn of Array.from(winListeners.get(type) || [])) {
+        fn({ type, ...event });
+      }
+    },
     getTabSummary() {
       let result;
       for (const listener of runtimeListeners) {
         listener({ type: 'GET_TAB_SUMMARY' }, {}, (response) => { result = response; });
+      }
+      return result;
+    },
+    peekTweet(tweetId) {
+      let result;
+      for (const listener of runtimeListeners) {
+        listener({ type: 'PEEK_TWEET', tweetId }, {}, (response) => { result = response; });
       }
       return result;
     },
@@ -608,7 +621,26 @@ test('content.js mounts Baku button synchronously before AI responds, keeps node
   harness.cleanup();
 });
 
-test('content.js avoids overlay rebuild on unrelated storage changes and reuses unchanged streak bars', async () => {
+test('masked posts keep their natural layout and use a full-size out-of-flow overlay', () => {
+  const css = readFileSync(resolve(EXT_DIR, 'src/content.css'), 'utf8');
+  const maskedArticle = css.match(/article\[data-antislop-state="masked"\]\s*\{([^}]+)\}/)?.[1];
+  const overlay = css.match(/\.antislop-mask-overlay\s*\{([^}]+)\}/)?.[1];
+
+  assert.ok(maskedArticle);
+  assert.doesNotMatch(maskedArticle, /(?:^|;)\s*(?:(?:min|max)-)?(?:height|block-size)\s*:/);
+  assert.ok(overlay);
+  assert.match(overlay, /\bposition:\s*absolute\s*;/);
+  assert.match(overlay, /\binset:\s*0\s*;/);
+  for (const [, val] of css.matchAll(/border-radius\s*:\s*([^;]+)/g)) {
+    assert.equal(val.trim(), '0');
+  }
+  assert.doesNotMatch(css, /translateY\(/);
+  assert.match(css, /article\[data-antislop-state="masked"\][^}]*overflow-anchor:\s*none/s);
+  assert.match(css, /article\[data-antislop-state="collapsing"\]\.antislop-auto-collapsing/);
+  assert.match(css, /article\[data-antislop-state="eating"\]\.antislop-eating-collapsing/);
+});
+
+test('content.js masks newly mounted local matches, preserves existing overlays, and reuses unchanged streak bars', async () => {
   const harness = createHarnessDom({
     pathname: '/op_user/status/770000',
     storageData: {
@@ -644,11 +676,18 @@ test('content.js avoids overlay rebuild on unrelated storage changes and reuses 
   });
   assert.equal(reply1.article.querySelector(':scope > .antislop-mask-overlay'), overlayNode);
 
-  // Switch to hide mode and add 5 consecutive hidden slop replies -> streak bar appears and stays stable across re-scans
+  const reply2 = harness.makeTweetCell({ tweetId: '770002', handle: 'slop_2', text: 'Reply mounted while scrolling', isReply: true });
+  harness.timeline.appendChild(reply2.cell);
+  await new Promise((r) => queueMicrotask(r));
+  assert.equal(reply2.article.getAttribute('data-antislop-state'), 'masked');
+  assert.ok(reply2.article.querySelector(':scope > .antislop-mask-overlay'));
+  assert.equal(harness.docObj.querySelector('.antislop-streak-bar'), null);
+
+  // Switch to hide mode and extend the run; the streak bar stays stable across re-scans.
   harness.emitStorageChange({
     antislop_settings: { newValue: { enabled: true, displayMode: 'hide' } },
   });
-  for (let i = 2; i <= 6; i += 1) {
+  for (let i = 3; i <= 6; i += 1) {
     const r = harness.makeTweetCell({
       tweetId: `77000${i}`,
       handle: i % 2 === 0 ? 'slop_2' : 'slop_3',
@@ -663,6 +702,7 @@ test('content.js avoids overlay rebuild on unrelated storage changes and reuses 
   const streakBar = harness.docObj.querySelector('.antislop-streak-bar');
   assert.ok(streakBar);
   assert.match(streakBar.textContent, /6 条/);
+  assert.equal(streakBar.textContent.includes('不是 Slop'), false);
 
   // Adding another unrelated handle to blacklist must NOT destroy and recreate the identical streak bar node
   harness.emitStorageChange({
@@ -676,6 +716,71 @@ test('content.js avoids overlay rebuild on unrelated storage changes and reuses 
   assert.equal(harness.docObj.querySelector('.antislop-streak-bar'), null);
 
   harness.cleanup();
+});
+
+test('content.js settles an async mask-only batch without scheduling scroll compensation', async (t) => {
+  const settings = { enabled: true, displayMode: 'mask', aiScanScope: 'all' };
+  let resolveBatch;
+  let startBatch;
+  const batchStarted = new Promise((resolve) => { startBatch = resolve; });
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings },
+    onMessage: (msg) => {
+      if (msg.type === 'GET_CLIENT_SNAPSHOT') return makeSnapshot({ settings });
+      if (msg.type === 'CLASSIFY_BATCH') {
+        return new Promise((resolve) => {
+          resolveBatch = () => resolve({
+            results: msg.items.map((item) => ({
+              tweetId: item.tweetId,
+              verdict: item.handle === 'keep_anchor' ? 'ALLOW' : 'SLOP',
+              scope: 'TWEET',
+              source: 'ai_model',
+            })),
+          });
+          startBatch();
+        });
+      }
+      return { ok: true };
+    },
+  });
+  t.after(harness.cleanup);
+
+  const { winObj } = harness;
+  winObj.scrollY = 400;
+  let scheduledFrames = 0;
+  const scheduleFrame = winObj.requestAnimationFrame;
+  winObj.requestAnimationFrame = (cb) => {
+    scheduledFrames += 1;
+    return scheduleFrame(cb);
+  };
+
+  const posts = [
+    { handle: 'above_slop', top: -260, height: 200 },
+    { handle: 'visible_slop', top: -45, height: 180 },
+    { handle: 'keep_anchor', top: 160, height: 100 },
+    { handle: 'below_slop', top: 1100, height: 35 },
+  ].map(({ handle, top, height }, i) => {
+    const { article, cell } = harness.makeTweetCell({
+      tweetId: String(990001 + i), handle, text: 'A candidate for timeline classification.',
+    });
+    Object.assign(article._rect, { top, bottom: top + height, height });
+    harness.timeline.appendChild(cell);
+    return article;
+  });
+
+  harness.boot();
+  await batchStarted;
+  resolveBatch();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(posts.map((node) => node.getAttribute('data-antislop-state')), ['masked', 'masked', null, 'masked']);
+  assert.equal(posts[0].querySelector('.antislop-mask-overlay').classList.contains('is-entering'), false);
+  assert.equal(posts[1].querySelector('.antislop-mask-overlay').classList.contains('is-entering'), true);
+  assert.equal(posts[3].querySelector('.antislop-mask-overlay').classList.contains('is-entering'), false);
+  assert.equal(scheduledFrames, 0);
+  assert.equal(winObj.scrollY, 400);
+  assert.equal(harness.docObj.querySelector('.antislop-streak-bar'), null);
+  assert.equal(harness.getTabSummary().pageFilteredCount, 3);
 });
 
 test('content.js settles async AI slop hits by viewport zone: smooth collapse in-viewport, silent offscreen, and anchor scroll stabilization', async () => {
@@ -884,7 +989,11 @@ test('content recovery separates temporary viewing, a persisted single reply, an
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(harness.getTabSummary().pageFilteredCount, 2);
 
-    await button(first.article, '临时查看').click();
+    const overlayOf = (tweet) => tweet.article.querySelector(':scope > .antislop-mask-overlay');
+    assert.equal(overlayOf(first).textContent.includes('Slop'), false);
+    assert.equal(Boolean(button(first.article, '不是 Slop')), false);
+
+    await overlayOf(first).click();
     assert.equal(state(first), 'expanded');
     assert.equal(state(sibling), 'masked');
     assert.equal(harness.getTabSummary().pageFilteredCount, 1);
@@ -902,6 +1011,7 @@ test('content recovery separates temporary viewing, a persisted single reply, an
     assert.equal(state(first), null);
     assert.equal(state(sibling), 'masked');
 
+    await overlayOf(sibling).click();
     await button(sibling.article, '不是 Slop').click();
     await button(harness.docObj, '信任账号 @repeat_bot').click();
     assert.equal(state(sibling), null);
@@ -966,7 +1076,7 @@ test('popup and badge count the same deduplicated posts and replies', async () =
   }
 });
 
-test('a single reply in default hide mode can be viewed and allowed in place', async () => {
+test('default hide mode stays silent on home timeline and short streaks, while PEEK_TWEET allows in-place recovery', async () => {
   const appeals = [];
   const settings = { flywheelEnabled: false };
   const harness = createHarnessDom({
@@ -987,11 +1097,11 @@ test('a single reply in default hide mode can be viewed and allowed in place', a
   try {
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(state(), 'hidden');
-    const bar = reply.cell.querySelector('.antislop-streak-bar');
-    assert.ok(bar);
-    await button(bar, '临时查看').click();
-    assert.equal(state(), 'expanded');
     assert.equal(reply.cell.querySelector('.antislop-streak-bar'), null);
+
+    const peekResp = harness.peekTweet('663001');
+    assert.equal(peekResp?.found, true);
+    assert.equal(state(), 'expanded');
     assert.deepEqual(appeals, []);
 
     await button(reply.article, '不是 Slop').click();
@@ -999,6 +1109,235 @@ test('a single reply in default hide mode can be viewed and allowed in place', a
     await button(harness.docObj, '放行此条').click();
     assert.equal(state(), null);
     assert.deepEqual(appeals, ['663001']);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('blockAccountFromItem via icon menu stabilizes above-viewport scroll and smoothly collapses in-viewport target', async () => {
+  const reports = [];
+  const settings = { enabled: true, displayMode: 'hide', flywheelEnabled: false };
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings },
+    onMessage: (msg) => {
+      if (msg.type === 'GET_CLIENT_SNAPSHOT') {
+        return makeSnapshot({ settings, effectiveFlywheelUrl: '' });
+      }
+      if (msg.type === 'REPORT_SLOP') reports.push(msg.payload);
+      return { ok: true };
+    },
+  });
+
+  harness.winObj.scrollY = 400;
+  const above = harness.makeTweetCell({ tweetId: '664001', handle: 'bad_actor', text: 'Earlier post above viewport' });
+  const anchor = harness.makeTweetCell({ tweetId: '664002', handle: 'keep_user', text: 'Visible anchor post' });
+  const target = harness.makeTweetCell({ tweetId: '664003', handle: 'bad_actor', text: 'Target post to block' });
+
+  above.article.getBoundingClientRect = () => {
+    const collapsed = above.article.getAttribute('data-antislop-state') === 'hidden';
+    const top = 200 - harness.winObj.scrollY;
+    return { top, bottom: collapsed ? top : top + 150, height: collapsed ? 0 : 150, left: 0, right: 600, width: 600 };
+  };
+  anchor.article.getBoundingClientRect = () => {
+    const aboveCollapsed = above.article.getAttribute('data-antislop-state') === 'hidden';
+    const docTop = aboveCollapsed ? 350 : 500;
+    const top = docTop - harness.winObj.scrollY;
+    return { top, bottom: top + 160, height: 160, left: 0, right: 600, width: 600 };
+  };
+  target.article._rect = { top: 320, bottom: 480, height: 160, left: 0, right: 600, width: 600 };
+
+  harness.timeline.appendChild(above.cell);
+  harness.timeline.appendChild(anchor.cell);
+  harness.timeline.appendChild(target.cell);
+
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    const trigger = target.article.querySelector('.antislop-report-trigger');
+    assert.ok(trigger);
+
+    await trigger.click({ shiftKey: true });
+    const blockBtn = harness.docObj
+      .querySelectorAll('.antislop-floating-menu button')
+      .find((node) => node.textContent.startsWith('拉黑 @bad_actor'));
+    assert.ok(blockBtn);
+
+    await blockBtn.click();
+    assert.equal(above.article.getAttribute('data-antislop-state'), 'hidden');
+    assert.equal(target.article.getAttribute('data-antislop-state'), 'collapsing');
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    assert.equal(harness.winObj.scrollY, 250);
+    assert.equal(anchor.article.getBoundingClientRect().top, 100);
+
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    assert.equal(target.article.getAttribute('data-antislop-state'), 'hidden');
+    assert.equal(reports[0]?.scope, 'account');
+    assert.equal(reports[0]?.handle, 'bad_actor');
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('eatSingleTweetWithAnimation blurs inner focus and stabilizes viewport when collapsing a top-straddling tweet', async () => {
+  const settings = { enabled: true, displayMode: 'hide', flywheelEnabled: false };
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings },
+    onMessage: (msg) => (
+      msg.type === 'GET_CLIENT_SNAPSHOT'
+        ? makeSnapshot({ settings, effectiveFlywheelUrl: '' })
+        : { ok: true }
+    ),
+  });
+
+  harness.winObj.scrollY = 300;
+  const target = harness.makeTweetCell({ tweetId: '665001', handle: 'noisy_user', text: 'Long post straddling top edge' });
+  const anchor = harness.makeTweetCell({ tweetId: '665002', handle: 'keep_user', text: 'Post below target' });
+
+  target.article.getBoundingClientRect = () => {
+    const collapsed = target.article.getAttribute('data-antislop-state') === 'hidden' ||
+      target.article.classList.contains('antislop-eating-collapsing');
+    const top = 200 - harness.winObj.scrollY;
+    return { top, bottom: collapsed ? top : top + 240, height: collapsed ? 0 : 240, left: 0, right: 600, width: 600 };
+  };
+  anchor.article.getBoundingClientRect = () => {
+    const collapsed = target.article.getAttribute('data-antislop-state') === 'hidden' ||
+      target.article.classList.contains('antislop-eating-collapsing');
+    const docTop = collapsed ? 200 : 440;
+    const top = docTop - harness.winObj.scrollY;
+    return { top, bottom: top + 160, height: 160, left: 0, right: 600, width: 600 };
+  };
+
+  harness.timeline.appendChild(target.cell);
+  harness.timeline.appendChild(anchor.cell);
+
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    const trigger = target.article.querySelector('.antislop-report-trigger');
+    assert.ok(trigger);
+    let blurred = false;
+    trigger.blur = () => { blurred = true; };
+    harness.docObj.activeElement = trigger;
+
+    await trigger.click();
+    assert.equal(blurred, true);
+    assert.equal(target.article.getAttribute('data-antislop-state'), 'eating');
+
+    await new Promise((resolve) => setTimeout(resolve, 680));
+    assert.equal(target.article.getAttribute('data-antislop-state'), 'hidden');
+    assert.equal(harness.winObj.scrollY, 60);
+    assert.equal(anchor.article.getBoundingClientRect().top, 140);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('eatSingleTweetWithAnimation cancels compensation on user scroll and aborts cleanly if DOM node is recycled', async () => {
+  const settings = { enabled: true, displayMode: 'hide', flywheelEnabled: false };
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings },
+    onMessage: (msg) => (
+      msg.type === 'GET_CLIENT_SNAPSHOT'
+        ? makeSnapshot({ settings, effectiveFlywheelUrl: '' })
+        : { ok: true }
+    ),
+  });
+
+  harness.winObj.scrollY = 300;
+  const target = harness.makeTweetCell({ tweetId: '666001', handle: 'noisy_user', text: 'Target tweet' });
+  const anchor = harness.makeTweetCell({ tweetId: '666002', handle: 'keep_user', text: 'Anchor tweet' });
+  target.article.getBoundingClientRect = () => {
+    const collapsed = target.article.getAttribute('data-antislop-state') === 'hidden' ||
+      target.article.classList.contains('antislop-eating-collapsing');
+    const top = 200 - harness.winObj.scrollY;
+    return { top, bottom: collapsed ? top : top + 240, height: collapsed ? 0 : 240, left: 0, right: 600, width: 600 };
+  };
+  anchor.article.getBoundingClientRect = () => {
+    const collapsed = target.article.getAttribute('data-antislop-state') === 'hidden' ||
+      target.article.classList.contains('antislop-eating-collapsing');
+    const docTop = collapsed ? 200 : 440;
+    const top = docTop - harness.winObj.scrollY;
+    return { top, bottom: top + 160, height: 160, left: 0, right: 600, width: 600 };
+  };
+
+  harness.timeline.appendChild(target.cell);
+  harness.timeline.appendChild(anchor.cell);
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    await target.article.querySelector('.antislop-report-trigger').click();
+
+    // User scrolls manually during eating animation -> finish must NOT snap scrollY back
+    harness.winObj.scrollY = 370;
+    harness.emitWindowEvent('wheel');
+    await new Promise((resolve) => setTimeout(resolve, 680));
+    assert.equal(target.article.getAttribute('data-antislop-state'), 'hidden');
+    assert.equal(harness.winObj.scrollY, 370);
+
+    // Virtual-list recycling: if an eating article switches tweetId mid-animation, it must not hide the recycled post
+    const recycled = harness.makeTweetCell({ tweetId: '666003', handle: 'another_user', text: 'About to recycle' });
+    harness.timeline.appendChild(recycled.cell);
+    await new Promise((resolve) => queueMicrotask(resolve));
+    await recycled.article.querySelector('.antislop-report-trigger').click();
+    assert.equal(recycled.article.getAttribute('data-antislop-state'), 'eating');
+
+    const statusLink = recycled.article.querySelector('a[href*="/status/"]');
+    statusLink.setAttribute('href', '/fresh_good_user/status/666999');
+    await new Promise((resolve) => queueMicrotask(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 680));
+    assert.equal(recycled.article.getAttribute('data-antislop-state'), null);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('sync above-viewport hide, top-straddling async collapse, and mode switch stabilize scroll anchor', async () => {
+  const settings = { enabled: true, displayMode: 'hide', flywheelEnabled: false };
+  const harness = createHarnessDom({
+    storageData: { antislop_settings: settings, antislop_local_blacklist: ['above_bot'] },
+    onMessage: (msg) => (
+      msg.type === 'GET_CLIENT_SNAPSHOT'
+        ? makeSnapshot({ settings, effectiveFlywheelUrl: '', localBlacklist: ['above_bot'] })
+        : { ok: true }
+    ),
+  });
+
+  harness.winObj.scrollY = 400;
+  const anchor = harness.makeTweetCell({ tweetId: '667002', handle: 'good_user', text: 'Anchor post' });
+  const aboveSync = harness.makeTweetCell({ tweetId: '667001', handle: 'above_bot', text: 'Newly mounted above viewport' });
+
+  aboveSync.article.getBoundingClientRect = () => {
+    const collapsed = aboveSync.article.getAttribute('data-antislop-state') === 'hidden';
+    const top = 200 - harness.winObj.scrollY;
+    return { top, bottom: collapsed ? top : top + 140, height: collapsed ? 0 : 140, left: 0, right: 600, width: 600 };
+  };
+  anchor.article.getBoundingClientRect = () => {
+    const collapsed = aboveSync.article.getAttribute('data-antislop-state') === 'hidden';
+    const docTop = collapsed ? 360 : 500;
+    const top = docTop - harness.winObj.scrollY;
+    return { top, bottom: top + 160, height: 160, left: 0, right: 600, width: 600 };
+  };
+
+  harness.timeline.appendChild(anchor.cell);
+  harness.boot();
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(anchor.article.getBoundingClientRect().top, 100);
+
+    // Mount blacklisted post above viewport while scrolled -> immediate scroll stabilization
+    harness.timeline.insertBefore(aboveSync.cell, anchor.cell);
+    await new Promise((resolve) => queueMicrotask(resolve));
+    assert.equal(aboveSync.article.getAttribute('data-antislop-state'), 'hidden');
+    assert.equal(harness.winObj.scrollY, 260);
+    assert.equal(anchor.article.getBoundingClientRect().top, 100);
+
+    // Toggle mask -> hide with top-straddling masked post stabilizes anchor too
+    harness.emitStorageChange({
+      antislop_settings: { newValue: { enabled: true, displayMode: 'mask', flywheelEnabled: false } },
+    });
+    assert.equal(aboveSync.article.getAttribute('data-antislop-state'), 'masked');
+    assert.equal(harness.winObj.scrollY, 400);
+    assert.equal(anchor.article.getBoundingClientRect().top, 100);
   } finally {
     harness.cleanup();
   }

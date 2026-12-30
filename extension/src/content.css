@@ -17,38 +17,41 @@
   --baku-x-bg: #ffffff;
   --baku-x-ink: #0f1419;
   --baku-x-dim: #536471;
-  --baku-x-chip: rgb(15 20 25 / 0.08);        /* 遮罩上的「展开」「不是 Slop」 */
-  --baku-x-chip-hover: rgb(15 20 25 / 0.14);
-  --baku-x-chip-on: #0f1419;                   /* 按下/菜单打开时 */
-  --baku-x-chip-on-ink: #ffffff;
+  --baku-x-chip-hover: rgb(15 20 25 / 0.08);
   --baku-x-pop: #ffffff;                       /* 放行菜单、吞帖菜单 */
-  --baku-x-accent: #1D63DC;                      /* 吞帖图标悬停底、强调字 */
-  --baku-x-danger: #f4212e;                    /* 菜单里的「拉黑」 */
+  --baku-x-accent: #1D63DC;                      /* 交互文字链接、强调字 */
+  --baku-x-danger: #C92A2A;                    /* 菜单里的「拉黑」 */
+  --antislop-mask-bg: color-mix(in srgb, var(--baku-x-bg) 90%, transparent);
+  --antislop-border: color-mix(in srgb, var(--baku-x-ink) 14%, transparent);
+  --antislop-menu-shadow: 0 2px 12px rgb(15 20 25 / 0.14);
+  --antislop-toast-shadow: 0 2px 14px rgb(15 20 25 / 0.16);
 }
 :root:not([data-antislop-theme]),
 :root[data-antislop-theme="dim"] {
   --baku-x-bg: #15202b;
   --baku-x-ink: #e7e9ea;
   --baku-x-dim: #8b98a5;
-  --baku-x-chip: rgb(231 233 234 / 0.08);
-  --baku-x-chip-hover: rgb(231 233 234 / 0.14);
-  --baku-x-chip-on: #eff3f4;
-  --baku-x-chip-on-ink: #0f1419;
+  --baku-x-chip-hover: rgb(231 233 234 / 0.08);
   --baku-x-pop: #15202b;
   --baku-x-accent: #5B8DEF;
-  --baku-x-danger: #f4212e;
+  --baku-x-danger: #FF6B74;
+  --antislop-mask-bg: color-mix(in srgb, var(--baku-x-bg) 88%, transparent);
+  --antislop-border: color-mix(in srgb, var(--baku-x-ink) 18%, transparent);
+  --antislop-menu-shadow: 0 0 12px rgb(255 255 255 / 0.14);
+  --antislop-toast-shadow: 0 0 14px rgb(255 255 255 / 0.16);
 }
 :root[data-antislop-theme="lights-out"] {
   --baku-x-bg: #000000;
   --baku-x-ink: #e7e9ea;
-  --baku-x-dim: #71767b;
-  --baku-x-chip: rgb(231 233 234 / 0.08);
-  --baku-x-chip-hover: rgb(231 233 234 / 0.14);
-  --baku-x-chip-on: #eff3f4;
-  --baku-x-chip-on-ink: #0f1419;
-  --baku-x-pop: #000000;
+  --baku-x-dim: #8b98a5;
+  --baku-x-chip-hover: rgb(231 233 234 / 0.08);
+  --baku-x-pop: #16181c;
   --baku-x-accent: #5B8DEF;
-  --baku-x-danger: #f4212e;
+  --baku-x-danger: #FF6B74;
+  --antislop-mask-bg: rgb(22 24 28 / 0.9);
+  --antislop-border: rgb(239 243 244 / 0.22);
+  --antislop-menu-shadow: 0 0 12px rgb(255 255 255 / 0.14);
+  --antislop-toast-shadow: 0 0 14px rgb(255 255 255 / 0.16);
 }
 /* 吞掉后的提示条三种主题共用 */
 :root {
@@ -58,22 +61,15 @@
 }
 
 :root {
-  --antislop-mask-bg: color-mix(in srgb, var(--baku-x-bg) 86%, transparent);
-  --antislop-pill-bg: var(--baku-x-chip);
-  --antislop-border: color-mix(in srgb, var(--baku-x-ink) 14%, transparent);
   --antislop-muted: var(--baku-x-dim);
   --antislop-menu-bg: var(--baku-x-pop);
   --antislop-menu-fg: var(--baku-x-ink);
   --antislop-menu-hover: var(--baku-x-chip-hover);
-  --antislop-menu-shadow: 0 4px 20px rgb(0 0 0 / 0.22);
   --antislop-focus: var(--baku-x-accent);
-  --antislop-baku-hover-bg: color-mix(in srgb, var(--baku-x-accent) 16%, transparent);
   --antislop-toast-bg: var(--baku-toast-bg);
   --antislop-toast-fg: var(--baku-toast-ink);
-  --antislop-toast-border: color-mix(in srgb, var(--baku-x-ink) 16%, transparent);
-  --antislop-toast-btn-border: transparent;
+  --antislop-toast-border: var(--antislop-border);
   --antislop-toast-btn-hover: color-mix(in srgb, var(--baku-x-ink) 10%, transparent);
-  --antislop-toast-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
   --antislop-toast-focus: var(--baku-toast-action);
 }
 
@@ -81,11 +77,15 @@ article[data-antislop-state="hidden"] {
   display: none !important;
 }
 
-[data-testid="cellInnerDiv"]:has(article[data-antislop-state="hidden"]):not(:has(article:not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) > div {
+:is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="hidden"]):not(:has(article:not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) > div,
+:is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="collapsing"].antislop-auto-collapsing):not(:has(article:not([data-antislop-state="collapsing"]):not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) > div,
+:is([data-testid="cellInnerDiv"], li[data-index]):has(article[data-antislop-state="eating"].antislop-eating-collapsing):not(:has(article:not([data-antislop-state="eating"]):not([data-antislop-state="hidden"]))):not(:has(.antislop-streak-bar)) > div {
   border-bottom-width: 0 !important;
   border-top-width: 0 !important;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
   min-height: 0 !important;
 }
 
@@ -95,6 +95,7 @@ article[data-antislop-state="hidden"] {
   gap: var(--antislop-space-sm);
   padding: var(--antislop-space-xs) var(--antislop-space-md);
   border-bottom: 1px solid var(--antislop-border);
+  overflow-anchor: none;
   color: var(--antislop-muted);
   font-family: var(--antislop-font-sans);
   font-size: 12px;
@@ -111,15 +112,14 @@ article[data-antislop-state="hidden"] {
 }
 
 article[data-antislop-state="masked"] {
+  /* Keep the host cell's natural height so X does not reposition the timeline. */
   position: relative !important;
-  max-height: 64px !important;
-  min-height: 52px !important;
-  overflow: hidden !important;
+  overflow: clip !important;
+  overflow-anchor: none !important;
 }
 
 article[data-antislop-state="masked"] > *:not(.antislop-mask-overlay) {
-  filter: blur(7px) !important;
-  opacity: 0.18 !important;
+  opacity: 0.14 !important;
   pointer-events: none !important;
   user-select: none !important;
 }
@@ -127,56 +127,45 @@ article[data-antislop-state="masked"] > *:not(.antislop-mask-overlay) {
 article.antislop-peek-highlight {
   outline: 2px solid var(--antislop-focus) !important;
   outline-offset: -2px !important;
-  border-radius: 8px;
 }
 
 .antislop-mask-overlay {
   position: absolute;
   inset: 0;
+  overflow-anchor: none;
   z-index: 5;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--antislop-space-sm);
-  padding: 0 var(--antislop-space-md);
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14px var(--antislop-space-md);
   background: var(--antislop-mask-bg);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   color: var(--antislop-muted);
   font-family: var(--antislop-font-sans);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
   cursor: pointer;
   user-select: none;
 }
 
-.antislop-mask-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--antislop-space-xs);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  font-weight: 500;
+.antislop-mask-overlay:focus-visible {
+  outline: 2px solid var(--antislop-focus);
+  outline-offset: -2px;
 }
 
-.antislop-mask-badge {
-  font-weight: 600;
-  color: var(--antislop-menu-fg);
-  flex-shrink: 0;
-}
-
-.antislop-mask-handle {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.antislop-mask-hint {
   color: var(--antislop-muted);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+  transition: color var(--antislop-dur-micro) var(--antislop-ease-out);
 }
 
-.antislop-mask-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--antislop-space-xs);
-  flex-shrink: 0;
+.antislop-mask-overlay:hover .antislop-mask-hint {
+  color: var(--baku-x-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .antislop-btn,
@@ -189,7 +178,7 @@ article.antislop-peek-highlight {
 .antislop-toast-btn::before {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -4px -3px;
 }
 
 .antislop-report-trigger::before {
@@ -200,33 +189,33 @@ article.antislop-peek-highlight {
 
 .antislop-btn {
   cursor: pointer;
-  border: 1px solid var(--antislop-border);
-  background: var(--antislop-pill-bg);
+  border: none;
+  background: transparent;
   color: var(--antislop-muted);
-  border-radius: 999px;
-  padding: var(--antislop-space-2xs) var(--antislop-space-sm);
+  border-radius: 0;
+  padding: 2px var(--antislop-space-2xs);
   font-family: var(--antislop-font-sans);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   line-height: 16px;
   white-space: nowrap;
-  transition: background-color var(--antislop-dur-micro) var(--antislop-ease-out), color var(--antislop-dur-micro) var(--antislop-ease-out), transform var(--antislop-dur-micro) var(--antislop-ease-out);
+  transition: color var(--antislop-dur-micro) var(--antislop-ease-out), opacity var(--antislop-dur-micro) var(--antislop-ease-out);
 }
 
 .antislop-btn:hover:not(:disabled) {
-  background: var(--antislop-menu-hover);
-  color: var(--antislop-menu-fg);
+  background: transparent;
+  color: var(--baku-x-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .antislop-btn[aria-expanded="true"] {
-  background: var(--baku-x-chip-on);
-  color: var(--baku-x-chip-on-ink);
+  background: transparent;
+  color: var(--baku-x-accent);
 }
 
 .antislop-btn:active:not(:disabled) {
-  transform: translateY(1px);
-  background: var(--baku-x-chip-on);
-  color: var(--baku-x-chip-on-ink);
+  opacity: 0.72;
 }
 
 .antislop-btn:disabled,
@@ -241,14 +230,14 @@ article.antislop-peek-highlight {
 .antislop-report-trigger:focus-visible,
 .antislop-floating-menu button:focus-visible {
   outline: 2px solid var(--antislop-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .antislop-report-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--antislop-space-2xs);
+  gap: var(--antislop-space-xs);
   margin-left: var(--antislop-space-xs);
   flex-shrink: 0;
 }
@@ -262,15 +251,15 @@ article.antislop-peek-highlight {
 }
 
 .antislop-report-wrap .antislop-btn {
-  padding: var(--antislop-space-3xs) var(--antislop-space-xs);
-  font-size: 11px;
-  line-height: 1.3;
+  padding: 0 var(--antislop-space-2xs);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .antislop-report-wrap.antislop-in-actionbar .antislop-btn {
-  padding: 2px var(--antislop-space-xs);
-  font-size: 11px;
-  line-height: 14px;
+  padding: 0 var(--antislop-space-2xs);
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .antislop-report-wrap.antislop-in-actionbar .antislop-report-trigger {
@@ -282,10 +271,10 @@ article.antislop-peek-highlight {
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid transparent;
+  border: none;
   background: transparent;
   color: var(--antislop-muted);
-  border-radius: 999px;
+  border-radius: 0;
   font-family: var(--antislop-font-sans);
   font-size: 10px;
   font-weight: 500;
@@ -294,11 +283,7 @@ article.antislop-peek-highlight {
   align-items: center;
   justify-content: center;
   opacity: 0.72;
-  transition: opacity var(--antislop-dur-micro) var(--antislop-ease-out), background-color var(--antislop-dur-micro) var(--antislop-ease-out), transform var(--antislop-dur-micro) var(--antislop-ease-out);
-}
-
-.antislop-report-trigger:active:not(:disabled) {
-  transform: translateY(1px);
+  transition: opacity var(--antislop-dur-micro) var(--antislop-ease-out);
 }
 
 .antislop-baku-img {
@@ -309,7 +294,6 @@ article.antislop-peek-highlight {
   object-fit: contain;
   pointer-events: none;
   user-select: none;
-  transition: transform var(--antislop-dur-micro) var(--antislop-ease-out), opacity var(--antislop-dur-micro) var(--antislop-ease-out);
 }
 
 .antislop-baku-img.is-alert {
@@ -320,7 +304,7 @@ article.antislop-peek-highlight {
 .antislop-report-trigger:focus-visible:not(:disabled),
 .antislop-report-trigger[aria-expanded="true"] {
   opacity: 1;
-  background: var(--antislop-baku-hover-bg);
+  background: transparent;
 }
 
 .antislop-report-trigger:hover:not(:disabled) .antislop-baku-img.is-idle,
@@ -333,11 +317,11 @@ article.antislop-peek-highlight {
 .antislop-report-trigger:focus-visible:not(:disabled) .antislop-baku-img.is-alert,
 .antislop-report-trigger[aria-expanded="true"] .antislop-baku-img.is-alert {
   display: block;
-  transform: translateY(-1px) scale(1.08);
 }
 
 article[data-antislop-state="collapsing"] {
   overflow: hidden !important;
+  overflow-anchor: none !important;
   pointer-events: none !important;
   user-select: none !important;
   transition:
@@ -367,18 +351,14 @@ article[data-antislop-state="collapsing"].antislop-auto-collapsing {
 article[data-antislop-state="eating"] {
   position: relative !important;
   overflow: hidden !important;
+  overflow-anchor: none !important;
 }
 
 article[data-antislop-state="eating"] > *:not(.antislop-eat-stage) {
-  filter: blur(4px) !important;
-  opacity: 0.16 !important;
-  transform: scale(0.985) !important;
+  opacity: 0.14 !important;
   pointer-events: none !important;
   user-select: none !important;
-  transition:
-    filter 220ms var(--antislop-ease-out),
-    opacity 220ms var(--antislop-ease-out),
-    transform 240ms var(--antislop-ease-out);
+  transition: opacity 200ms var(--antislop-ease-out);
 }
 
 article[data-antislop-state="eating"].antislop-eating-collapsing {
@@ -397,6 +377,7 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 .antislop-eat-stage {
   position: absolute;
   inset: 0;
+  overflow-anchor: none;
   z-index: 6;
   display: flex;
   align-items: center;
@@ -429,18 +410,22 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 
 .antislop-floating-menu {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: 9999;
   min-width: 176px;
-  max-width: 264px;
+  max-width: min(264px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   background: var(--antislop-menu-bg);
   color: var(--antislop-menu-fg);
   border: 1px solid var(--antislop-border);
-  border-radius: 10px;
+  border-radius: 0;
   box-shadow: var(--antislop-menu-shadow);
-  padding: var(--antislop-space-2xs);
+  padding: var(--antislop-space-2xs) 0;
   display: flex;
   flex-direction: column;
-  gap: var(--antislop-space-3xs);
+  gap: 0;
   font-family: var(--antislop-font-sans);
 }
 
@@ -451,11 +436,11 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
   border: none;
   color: inherit;
   padding: var(--antislop-space-xs) var(--antislop-space-sm);
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: 0;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.35;
-  transition: background-color var(--antislop-dur-micro) var(--antislop-ease-out), transform var(--antislop-dur-micro) var(--antislop-ease-out);
+  transition: background-color var(--antislop-dur-micro) var(--antislop-ease-out), opacity var(--antislop-dur-micro) var(--antislop-ease-out);
 }
 
 .antislop-floating-menu button:hover:not(:disabled) {
@@ -467,7 +452,7 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 }
 
 .antislop-floating-menu button:active:not(:disabled) {
-  transform: translateY(1px);
+  opacity: 0.78;
 }
 
 .antislop-floating-menu .antislop-menu-sub {
@@ -480,15 +465,16 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 
 .antislop-toast {
   position: fixed;
-  bottom: var(--antislop-space-lg);
+  bottom: calc(var(--antislop-space-lg) + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 10000;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--antislop-space-sm);
   padding: var(--antislop-space-xs) var(--antislop-space-md);
-  border-radius: 10px;
+  border-radius: 0;
   border: 1px solid var(--antislop-toast-border);
   background: var(--antislop-toast-bg);
   color: var(--antislop-toast-fg);
@@ -509,7 +495,8 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 }
 
 .antislop-toast-text {
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
 }
 
 .antislop-toast-actions {
@@ -521,15 +508,15 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 
 .antislop-toast-btn {
   cursor: pointer;
-  border: 1px solid var(--antislop-toast-btn-border);
+  border: none;
   background: transparent;
   color: inherit;
-  border-radius: 6px;
+  border-radius: 0;
   padding: var(--antislop-space-3xs) var(--antislop-space-xs);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color var(--antislop-dur-micro) var(--antislop-ease-out), transform var(--antislop-dur-micro) var(--antislop-ease-out);
+  transition: background-color var(--antislop-dur-micro) var(--antislop-ease-out), opacity var(--antislop-dur-micro) var(--antislop-ease-out);
 }
 
 .antislop-toast-btn.is-danger {
@@ -537,7 +524,6 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 }
 
 .antislop-toast-btn.is-primary {
-  border-color: transparent;
   background: color-mix(in srgb, var(--baku-x-accent) 14%, transparent);
   color: var(--baku-toast-action);
 }
@@ -551,18 +537,17 @@ article[data-antislop-state="eating"].antislop-eating-collapsing {
 }
 
 .antislop-toast-btn:active:not(:disabled) {
-  transform: translateY(1px);
+  opacity: 0.78;
 }
 
 .antislop-toast-btn:focus-visible {
   outline: 2px solid var(--antislop-toast-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .antislop-btn,
   .antislop-report-trigger,
-  .antislop-baku-img,
   .antislop-floating-menu button,
   .antislop-toast-btn,
   article[data-antislop-state="eating"] > *:not(.antislop-eat-stage),

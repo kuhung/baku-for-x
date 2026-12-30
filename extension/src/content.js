@@ -62,11 +62,12 @@
   const eatingControllers = new WeakMap();
   const autoCollapsingControllers = new WeakMap();
   const userExpandedTweetIds = new Set();
-  const streakRevealedTweetIds = new Set();
+  const userMaskedTweetIds = new Set();
   const pageFilteredTweetIds = new Set();
   const activeAiBatches = new Set();
   let hasCompletedScan = false;
-  const activeStabilizeCleanups = new Set();
+  let activeStabilization = null;
+  let lastWrittenScrollY = null;
 
   let pendingQueue = new Map();
   let flushTimer = null;
@@ -278,12 +279,18 @@
 
   function detectTheme() {
     try {
-      if (!document.body || typeof getComputedStyle !== 'function') return 'dim';
-      const bg = getComputedStyle(document.body).backgroundColor || '';
-      const nums = bg.match(/\d+/g);
-      if (nums && nums.length >= 3) {
-        const lum = (Number(nums[0]) * 299 + Number(nums[1]) * 587 + Number(nums[2]) * 114) / 1000;
-        return lum > 160 ? 'light' : Number(nums[0]) < 10 && Number(nums[1]) < 10 ? 'lights-out' : 'dim';
+      if (typeof getComputedStyle !== 'function') return 'dim';
+      for (const target of [document.body, document.documentElement]) {
+        if (!target) continue;
+        const bg = getComputedStyle(target).backgroundColor || '';
+        const nums = bg.match(/[\d.]+/g);
+        if (!nums || nums.length < 3) continue;
+        if (nums.length >= 4 && Number(nums[3]) === 0) continue;
+        const r = Number(nums[0]);
+        const g = Number(nums[1]);
+        const b = Number(nums[2]);
+        const lum = (r * 299 + g * 587 + b * 114) / 1000;
+        return lum > 160 ? 'light' : r < 10 && g < 10 ? 'lights-out' : 'dim';
       }
     } catch {
       // ignore
@@ -397,14 +404,13 @@
     const ctrl = eatingControllers.get(articleEl);
     if (ctrl) {
       ctrl.cancelled = true;
+      ctrl.cleanupScrollWatch?.();
       for (const timerId of ctrl.timers) clearTimeout(timerId);
       eatingControllers.delete(articleEl);
     }
     articleEl.classList?.remove?.('antislop-eating-collapsing');
     if (articleEl.style) {
       articleEl.style.maxHeight = '';
-      articleEl.style.opacity = '';
-      articleEl.style.transition = '';
     }
     if (articleEl.getAttribute?.('data-antislop-state') === 'eating') {
       articleEl.removeAttribute('data-antislop-state');
@@ -412,15 +418,47 @@
     articleEl.querySelectorAll(':scope > .antislop-eat-stage').forEach((n) => n.remove());
   }
 
+  function blurFocusInside(elNode) {
+    const active = document.activeElement;
+    if (active && elNode?.contains?.(active) && typeof active.blur === 'function') {
+      active.blur();
+    }
+  }
+
+  function setArticleChildrenInert(articleEl) {
+    for (const child of Array.from(articleEl.children || [])) {
+      if (child.classList?.contains?.('antislop-mask-overlay') || child.classList?.contains?.('antislop-eat-stage')) {
+        continue;
+      }
+      if (child.getAttribute?.('data-antislop-masked-inert') === '1') continue;
+      child.setAttribute?.('data-antislop-prev-inert', child.inert ? '1' : '0');
+      const prevAria = child.getAttribute?.('aria-hidden');
+      if (prevAria !== null && prevAria !== undefined) {
+        child.setAttribute?.('data-antislop-prev-aria', prevAria);
+      }
+      child.inert = true;
+      child.setAttribute?.('aria-hidden', 'true');
+      child.setAttribute?.('data-antislop-masked-inert', '1');
+    }
+  }
+
+  function restoreArticleChildrenInert(articleEl) {
+    articleEl.querySelectorAll(':scope > [data-antislop-masked-inert="1"]').forEach((child) => {
+      child.inert = child.getAttribute('data-antislop-prev-inert') === '1';
+      const prevAria = child.getAttribute('data-antislop-prev-aria');
+      if (prevAria !== null && prevAria !== undefined) child.setAttribute('aria-hidden', prevAria);
+      else child.removeAttribute('aria-hidden');
+      child.removeAttribute('data-antislop-prev-inert');
+      child.removeAttribute('data-antislop-prev-aria');
+      child.removeAttribute('data-antislop-masked-inert');
+    });
+  }
+
   function restoreArticle(articleEl) {
     cancelEatingAnimation(articleEl);
     cancelAutoCollapse(articleEl);
     articleEl.removeAttribute('data-antislop-state');
-    articleEl.querySelectorAll(':scope > [data-antislop-masked-inert="1"]').forEach((child) => {
-      child.inert = false;
-      child.removeAttribute('aria-hidden');
-      child.removeAttribute('data-antislop-masked-inert');
-    });
+    restoreArticleChildrenInert(articleEl);
     articleEl.querySelectorAll(':scope > .antislop-mask-overlay').forEach((n) => n.remove());
     articleEl
       .querySelectorAll('.antislop-report-wrap[data-antislop-expanded-controls="1"]')
@@ -436,7 +474,7 @@
 
   function shouldCompletelyHide(item, result) {
     if (normalizeDisplayMode(currentSettings.displayMode) !== 'hide') return false;
-    if (item?.tweetId && streakRevealedTweetIds.has(item.tweetId)) return false;
+    if (item?.tweetId && userMaskedTweetIds.has(item.tweetId)) return false;
     const focalTweetId = getFocalTweetId();
     if (focalTweetId && item && String(item.tweetId || '') === focalTweetId) return false;
 
@@ -471,7 +509,7 @@
     if (activeFloatingMenuAnchor) {
       activeFloatingMenuAnchor.setAttribute('aria-expanded', 'false');
       if (restoreFocus && activeFloatingMenuAnchor.isConnected) {
-        activeFloatingMenuAnchor.focus();
+        activeFloatingMenuAnchor.focus({ preventScroll: true });
       }
       activeFloatingMenuAnchor = null;
     }
@@ -521,16 +559,16 @@
       const curIdx = menuItems.indexOf(document.activeElement);
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        menuItems[(curIdx + 1) % menuItems.length].focus();
+        menuItems[(curIdx + 1) % menuItems.length].focus({ preventScroll: true });
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        menuItems[(curIdx - 1 + menuItems.length) % menuItems.length].focus();
+        menuItems[(curIdx - 1 + menuItems.length) % menuItems.length].focus({ preventScroll: true });
       } else if (e.key === 'Home') {
         e.preventDefault();
-        menuItems[0].focus();
+        menuItems[0].focus({ preventScroll: true });
       } else if (e.key === 'End') {
         e.preventDefault();
-        menuItems[menuItems.length - 1].focus();
+        menuItems[menuItems.length - 1].focus({ preventScroll: true });
       } else if (e.key === 'Tab') {
         closeFloatingMenu();
       }
@@ -567,12 +605,13 @@
       : [];
 
     let toastHovered = false;
+    let toastFocused = false;
     let toast = null;
     const scheduleHide = (delayMs) => {
       if (activeToastTimer) clearTimeout(activeToastTimer);
       activeToastTimer = setTimeout(() => {
         activeToastTimer = null;
-        if (!toastHovered && toast?.isConnected) toast.remove();
+        if (!toastHovered && !toastFocused && toast?.isConnected) toast.remove();
       }, delayMs);
     };
 
@@ -622,17 +661,49 @@
     });
     toast.addEventListener('mouseleave', () => {
       toastHovered = false;
-      scheduleHide(2500);
+      if (!toastFocused) scheduleHide(2500);
+    });
+    toast.addEventListener('focusin', () => {
+      toastFocused = true;
+      if (activeToastTimer) {
+        clearTimeout(activeToastTimer);
+        activeToastTimer = null;
+      }
+    });
+    toast.addEventListener('focusout', (e) => {
+      if (e?.relatedTarget && toast.contains(e.relatedTarget)) return;
+      toastFocused = false;
+      if (!toastHovered) scheduleHide(2500);
     });
 
     (document.body || document.documentElement).appendChild(toast);
     scheduleHide(5000);
   }
 
+  function findLiveArticleByTweetId(tweetId, preferredNode = null) {
+    const idStr = tweetId ? String(tweetId) : '';
+    if (preferredNode?.isConnected) {
+      const meta = processedArticles.get(preferredNode);
+      const curItem = meta?.item || extractTweetData(preferredNode);
+      if (!idStr || (curItem && String(curItem.tweetId || '') === idStr)) {
+        return { articleEl: preferredNode, item: curItem || meta?.item || null };
+      }
+    }
+    if (!idStr) return null;
+    for (const node of document.querySelectorAll(ARTICLE_SELECTOR)) {
+      const meta = processedArticles.get(node);
+      const curItem = meta?.item || extractTweetData(node);
+      if (curItem && String(curItem.tweetId || '') === idStr) {
+        return { articleEl: node, item: curItem };
+      }
+    }
+    return null;
+  }
+
   function restoreArticleAsAllowed(articleEl, item, sourceTag, fingerprint = null) {
     if (item?.tweetId) {
       userExpandedTweetIds.delete(item.tweetId);
-      streakRevealedTweetIds.delete(item.tweetId);
+      userMaskedTweetIds.delete(item.tweetId);
       pageFilteredTweetIds.delete(item.tweetId);
     }
     restoreArticle(articleEl);
@@ -647,21 +718,30 @@
 
   function restoreSingleArticle(articleEl, item, sourceTag) {
     if (!articleEl?.isConnected) return;
-    restoreArticleAsAllowed(articleEl, item, sourceTag);
-    syncBadgeCount();
-    updateHiddenStreakIndicators();
+    withScrollAnchorPreserved(new Set([articleEl]), () => {
+      restoreArticleAsAllowed(articleEl, item, sourceTag);
+      syncBadgeCount();
+      updateHiddenStreakIndicators({ skipStabilize: true });
+    });
   }
 
   function restoreMatchingArticles(normTarget, sourceTag) {
+    const targets = [];
     document.querySelectorAll(ARTICLE_SELECTOR).forEach((node) => {
       const meta = processedArticles.get(node);
       const elItem = meta?.item || extractTweetData(node);
       if (elItem && itemMatchesHandle(elItem, normTarget)) {
-        restoreArticleAsAllowed(node, elItem, sourceTag, meta?.fingerprint);
+        targets.push({ node, elItem, fingerprint: meta?.fingerprint });
       }
     });
-    syncBadgeCount();
-    updateHiddenStreakIndicators();
+    if (!targets.length) return;
+    withScrollAnchorPreserved(new Set(targets.map((t) => t.node)), () => {
+      for (const t of targets) {
+        restoreArticleAsAllowed(t.node, t.elItem, sourceTag, t.fingerprint);
+      }
+      syncBadgeCount();
+      updateHiddenStreakIndicators({ skipStabilize: true });
+    });
   }
 
   async function triggerWhitelistRecovery(targetHandle, tweetId, itemSnapshot) {
@@ -761,7 +841,7 @@
     rebuildEffectiveBlacklist();
     clearLocalVerdict({ handle: normTarget });
 
-    restoreMatchingArticles(normTarget, 'undo');
+    scanTweets({ reapplyOnly: true });
     await sendMessage({ type: 'UNBLOCK_ACCOUNT', payload: { handle: normTarget, tweetId } });
   }
 
@@ -771,7 +851,10 @@
     localLists.blockedTweetsSet.delete(idStr);
     clearLocalVerdict({ tweetId: idStr });
 
-    restoreSingleArticle(articleEl, item, 'undo');
+    const live = findLiveArticleByTweetId(idStr, articleEl);
+    if (live?.articleEl) {
+      restoreSingleArticle(live.articleEl, live.item || item, 'undo');
+    }
     await sendMessage({ type: 'UNBLOCK_TWEET', payload: { tweetId: item.tweetId } });
   }
 
@@ -779,8 +862,9 @@
     if (!currentSettings.enabled || !latest || !articleEl || eatingControllers.has(articleEl)) return;
     cancelAutoCollapse(articleEl);
     closeFloatingMenu();
-    if (latest.tweetId) {
-      const idStr = String(latest.tweetId);
+    const targetItem = latest;
+    const idStr = targetItem.tweetId ? String(targetItem.tweetId) : '';
+    if (idStr) {
       userExpandedTweetIds.delete(idStr);
       localLists.blockedTweetsSet.add(idStr);
       localLists.allowedTweetsSet.delete(idStr);
@@ -790,11 +874,11 @@
     const decision = {
       verdict: 'SLOP',
       scope: 'TWEET',
-      matchedHandle: latest.handle,
+      matchedHandle: targetItem.handle,
       source: 'user_block',
     };
-    const fp = computeFingerprint(latest);
-    const primary = normalizeHandle(latest.handle);
+    const fp = computeFingerprint(targetItem);
+    const primary = normalizeHandle(targetItem.handle);
 
     const toastActions = [];
     if (primary) {
@@ -802,8 +886,7 @@
         label: `拉黑 @${primary}`,
         danger: true,
         onClick: () => {
-          cancelEatingAnimation(articleEl);
-          blockAccountFromItem(primary, latest);
+          blockAccountFromItem(primary, targetItem);
         },
       });
     }
@@ -811,8 +894,9 @@
       label: '撤销',
       undo: true,
       onClick: () => {
-        cancelEatingAnimation(articleEl);
-        triggerUnblockTweet(articleEl, latest);
+        const live = findLiveArticleByTweetId(idStr, articleEl);
+        if (live?.articleEl) cancelEatingAnimation(live.articleEl);
+        triggerUnblockTweet(live?.articleEl || articleEl, live?.item || targetItem);
       },
     });
     showToast('已吞掉这条', toastActions, { mascot: true });
@@ -821,17 +905,17 @@
     const reportPromise = sendMessage({
       type: 'REPORT_SLOP',
       payload: {
-        handle: latest.handle,
-        displayName: latest.displayName || '',
-        tweetId: latest.tweetId,
+        handle: targetItem.handle,
+        displayName: targetItem.displayName || '',
+        tweetId: targetItem.tweetId,
         scope: 'tweet',
-        text: latest.text,
-        quotedHandle: latest.quotedHandle || '',
-        quotedText: latest.quotedText || '',
-        parentHandle: latest.parentHandle || '',
-        parentText: latest.parentText || '',
-        isReply: Boolean(latest.isReply),
-        isVerified: Boolean(latest.isVerified),
+        text: targetItem.text,
+        quotedHandle: targetItem.quotedHandle || '',
+        quotedText: targetItem.quotedText || '',
+        parentHandle: targetItem.parentHandle || '',
+        parentText: targetItem.parentText || '',
+        isReply: Boolean(targetItem.isReply),
+        isVerified: Boolean(targetItem.isVerified),
         origVerdict: prevResult?.verdict || '',
         origSlopProb: prevResult?.slopProb ?? null,
         origSource: prevResult?.source || '',
@@ -839,25 +923,41 @@
     });
 
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-    const willHide = shouldCompletelyHide(latest, decision);
+    const willHide = shouldCompletelyHide(targetItem, decision);
+    if (willHide || normalizeDisplayMode(currentSettings.displayMode) === 'mask') {
+      blurFocusInside(articleEl);
+    }
     if (reducedMotion || !willHide || !ASSET_URLS.eatSprite || !articleEl.isConnected) {
-      applyDecision(articleEl, latest, decision, fp, { animate: false });
-      updateHiddenStreakIndicators();
+      if (willHide && articleEl.isConnected) {
+        withScrollAnchorPreserved(new Set([articleEl]), () => {
+          applyDecision(articleEl, targetItem, decision, fp, { animate: false });
+          updateHiddenStreakIndicators({ skipStabilize: true });
+        });
+      } else {
+        applyDecision(articleEl, targetItem, decision, fp, { animate: false });
+        updateHiddenStreakIndicators();
+      }
       await reportPromise;
       return;
     }
 
-    const beforeRect = articleEl.getBoundingClientRect();
-    const startH = Math.max(48, Math.round(beforeRect.height));
-    const shouldCompensate = window.scrollY > 80 && beforeRect.height > 60 && beforeRect.bottom > 0 && beforeRect.top < 0;
+    const ctrl = { cancelled: false, timers: [], userTookOver: false, cleanupScrollWatch: null };
+    const startScrollY = window.scrollY || 0;
+    const scrollWatcher = attachUserScrollWatcher(() => {
+      ctrl.userTookOver = true;
+      cancelActiveStabilization();
+    }, startScrollY);
+    ctrl.cleanupScrollWatch = scrollWatcher;
+    eatingControllers.set(articleEl, ctrl);
 
     processedArticles.set(articleEl, {
       fingerprint: fp,
-      item: latest,
+      item: targetItem,
       result: decision,
       renderedKey: 'eating',
     });
     articleEl.setAttribute('data-antislop-state', 'eating');
+    setArticleChildrenInert(articleEl);
 
     const eatStage = el(
       'div',
@@ -878,31 +978,66 @@
     );
     articleEl.appendChild(eatStage);
 
-    const ctrl = { cancelled: false, timers: [] };
-    eatingControllers.set(articleEl, ctrl);
+    const isStillTargetNode = () => {
+      if (!articleEl.isConnected) return false;
+      const curItem = extractTweetData(articleEl) || processedArticles.get(articleEl)?.item;
+      return isSameTweetNode(curItem, targetItem);
+    };
 
+    let anchorInfo = null;
     const tCollapse = setTimeout(() => {
-      if (ctrl.cancelled || !articleEl.isConnected) return;
+      if (ctrl.cancelled || !isStillTargetNode()) {
+        cancelEatingAnimation(articleEl);
+        if (articleEl.isConnected && !ctrl.cancelled) processArticle(articleEl, { forceReprocess: true });
+        return;
+      }
+      scrollWatcher.checkUnexpectedScroll();
+      const curRect = articleEl.getBoundingClientRect();
+      const startH = Math.max(0, Math.round(curRect.height));
+      const shouldCompensate = !ctrl.userTookOver && (window.scrollY || 0) > 20 && curRect.bottom > 0 && curRect.top < 0;
+      if (shouldCompensate) {
+        anchorInfo = pickViewportAnchor(new Set([articleEl]));
+      }
       articleEl.style.maxHeight = `${startH}px`;
       void articleEl.offsetHeight;
       articleEl.classList.add('antislop-eating-collapsing');
+      if (anchorInfo?.anchorEl && typeof requestAnimationFrame === 'function') {
+        stabilizeAnchorAcrossFrames(anchorInfo.anchorEl, anchorInfo.anchorBeforeTop, {
+          anchorItem: anchorInfo.anchorItem,
+          maxFrames: 18,
+          timeoutMs: 260,
+        });
+      }
     }, 440);
 
     const tFinish = setTimeout(() => {
+      ctrl.cleanupScrollWatch?.();
       eatingControllers.delete(articleEl);
       if (ctrl.cancelled) return;
-      if (!articleEl.isConnected) return;
+      if (!isStillTargetNode()) {
+        restoreArticle(articleEl);
+        if (articleEl.isConnected) processArticle(articleEl, { forceReprocess: true });
+        return;
+      }
+      scrollWatcher.checkUnexpectedScroll();
+      const userTookOver = ctrl.userTookOver;
+      const finishAnchor = userTookOver
+        ? null
+        : anchorInfo || ((window.scrollY || 0) > 20 && articleEl.getBoundingClientRect().top < 0 ? pickViewportAnchor(new Set([articleEl])) : null);
       articleEl.classList.remove('antislop-eating-collapsing');
       articleEl.style.maxHeight = '';
-      articleEl.style.opacity = '';
-      articleEl.style.transition = '';
       eatStage.remove();
-      applyDecision(articleEl, latest, decision, fp, { animate: false });
-      if (shouldCompensate) {
-        const delta = articleEl.getBoundingClientRect().height - beforeRect.height;
-        if (delta < -10) window.scrollBy(0, delta);
+      applyDecision(articleEl, targetItem, decision, fp, { animate: false });
+      if (!userTookOver && finishAnchor?.anchorEl && finishAnchor.anchorEl.isConnected) {
+        const drift = finishAnchor.anchorEl.getBoundingClientRect().top - finishAnchor.anchorBeforeTop;
+        if (Math.abs(drift) > 2) compensateScrollBy(drift);
+        if (typeof requestAnimationFrame === 'function') {
+          stabilizeAnchorAcrossFrames(finishAnchor.anchorEl, finishAnchor.anchorBeforeTop, {
+            anchorItem: finishAnchor.anchorItem,
+          });
+        }
       }
-      updateHiddenStreakIndicators();
+      updateHiddenStreakIndicators({ skipStabilize: userTookOver });
     }, 640);
 
     ctrl.timers.push(tCollapse, tFinish);
@@ -925,7 +1060,7 @@
       if (!tItem?.tweetId) return;
       const idStr = String(tItem.tweetId);
       userExpandedTweetIds.delete(idStr);
-      streakRevealedTweetIds.delete(idStr);
+      userMaskedTweetIds.delete(idStr);
       localLists.allowedTweetsSet.delete(idStr);
       if (!seenIds.has(idStr)) {
         seenIds.add(idStr);
@@ -934,6 +1069,9 @@
     };
 
     let prevResult = null;
+    const slopEntries = [];
+    const slopArticleSet = new Set();
+    const eatingNodes = [];
     if (curItem && itemMatchesHandle(curItem, normTarget)) track(curItem);
     document.querySelectorAll(ARTICLE_SELECTOR).forEach((node) => {
       const meta = processedArticles.get(node);
@@ -947,17 +1085,26 @@
       const elItem = meta?.item || extractTweetData(node);
       if (elItem && itemMatchesHandle(elItem, normTarget)) {
         track(elItem);
-        applyDecision(
-          node,
-          elItem,
-          { verdict: 'SLOP', scope: 'ACCOUNT', matchedHandle: normTarget, source: 'user_block' },
-          meta?.fingerprint,
-          { animate: false }
-        );
+        blurFocusInside(node);
+        if (eatingControllers.has(node)) eatingNodes.push(node);
+        slopArticleSet.add(node);
+        slopEntries.push({
+          articleEl: node,
+          item: elItem,
+          fingerprint: meta?.fingerprint || computeFingerprint(elItem),
+          match: { verdict: 'SLOP', scope: 'ACCOUNT', matchedHandle: normTarget, source: 'user_block' },
+        });
       }
     });
 
-    updateHiddenStreakIndicators();
+    if (slopEntries.length > 0) {
+      applyAsyncSlopDecisionsWithStabilization(slopEntries, slopArticleSet, {
+        beforeHide: () => {
+          for (const node of eatingNodes) cancelEatingAnimation(node);
+        },
+      });
+    }
+    updateHiddenStreakIndicators({ skipStabilize: slopEntries.length > 0 });
     showToast(
       `已拉黑 @${normTarget}`,
       [{ label: '撤销',
@@ -1037,7 +1184,16 @@
     return [notSlopBtn];
   }
 
-  function renderExpandedArticle(articleEl, item, result, fingerprint, renderedKey = '') {
+  function findOuterActionGroup(articleEl) {
+    const groups = Array.from(articleEl.querySelectorAll('[role="group"]'));
+    if (groups.length === 0) return null;
+    const tweetBar = groups.find((g) =>
+      g.querySelector('[data-testid="reply"], [data-testid="retweet"], [data-testid="like"], [data-testid="bookmark"]')
+    );
+    return tweetBar || groups[groups.length - 1];
+  }
+
+  function renderExpandedArticle(articleEl, item, result, fingerprint, renderedKey = '', { focusControl = false } = {}) {
     restoreArticle(articleEl);
     articleEl.setAttribute('data-antislop-state', 'expanded');
     if (pageFilteredTweetIds.delete(item?.tweetId)) syncBadgeCount();
@@ -1051,74 +1207,76 @@
     }
 
     articleEl.querySelectorAll('.antislop-report-wrap').forEach((n) => n.remove());
-    const actionGroup = articleEl.querySelector('[role="group"]');
-    const anchor = actionGroup || articleEl.querySelector('[data-testid="User-Name"]');
-    if (!anchor) return;
+    const actionGroup = findOuterActionGroup(articleEl);
+    if (!actionGroup) return;
 
     const targetHandle = normalizeHandle(result.matchedHandle || item.handle);
+    const reMaskBtn = el('button', {
+      type: 'button',
+      className: 'antislop-btn',
+      text: '遮罩',
+      onClick: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wasFocused = document.activeElement === reMaskBtn;
+        if (item?.tweetId) {
+          userExpandedTweetIds.delete(item.tweetId);
+          userMaskedTweetIds.add(item.tweetId);
+        }
+        applyDecision(articleEl, item, result, fingerprint, { animate: false });
+        if (wasFocused) {
+          articleEl.querySelector(':scope > .antislop-mask-overlay')?.focus?.({ preventScroll: true });
+        }
+      },
+    });
     const wrap = el(
       'div',
       {
-        className: actionGroup ? 'antislop-report-wrap antislop-in-actionbar' : 'antislop-report-wrap',
+        className: 'antislop-report-wrap antislop-in-actionbar',
         attrs: { 'data-antislop-ui': '1', 'data-antislop-expanded-controls': '1' },
       },
-      [
-        el('button', {
-          type: 'button',
-          className: 'antislop-btn',
-          text: '遮罩',
-          onClick: (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (item?.tweetId) {
-              userExpandedTweetIds.delete(item.tweetId);
-              streakRevealedTweetIds.add(item.tweetId);
-            }
-            applyDecision(articleEl, item, result, fingerprint, { animate: false });
-          },
-        }),
-        ...createRecoveryButtons(articleEl, item, result, targetHandle),
-      ]
+      [reMaskBtn, ...createRecoveryButtons(articleEl, item, result, targetHandle)]
     );
-    anchor.appendChild(wrap);
+    actionGroup.appendChild(wrap);
+    if (focusControl) reMaskBtn.focus({ preventScroll: true });
   }
 
   function renderMaskedArticle(articleEl, item, result, fingerprint, { animate = false } = {}) {
     restoreArticle(articleEl);
     articleEl.setAttribute('data-antislop-state', 'masked');
+    setArticleChildrenInert(articleEl);
 
-    for (const child of Array.from(articleEl.children)) {
-      if (child.classList?.contains('antislop-mask-overlay')) continue;
-      child.inert = true;
-      child.setAttribute('aria-hidden', 'true');
-      child.setAttribute('data-antislop-masked-inert', '1');
-    }
-
-    const targetHandle = normalizeHandle(result.matchedHandle || item.handle);
     const expandArticle = (e) => {
       e.preventDefault();
       e.stopPropagation();
+      const wasFocused = Boolean(
+        document.activeElement &&
+        (document.activeElement === overlay || overlay.contains(document.activeElement))
+      );
       if (item?.tweetId) userExpandedTweetIds.add(item.tweetId);
       const expandedKey = computeRenderedKey(item, result);
-      renderExpandedArticle(articleEl, item, result, fingerprint, expandedKey);
+      renderExpandedArticle(articleEl, item, result, fingerprint, expandedKey, { focusControl: wasFocused });
     };
 
     const overlay = el(
       'div',
       {
         className: animate ? 'antislop-mask-overlay is-entering' : 'antislop-mask-overlay',
-        attrs: { 'data-antislop-ui': '1' },
+        attrs: {
+          'data-antislop-ui': '1',
+          role: 'button',
+          tabindex: '0',
+          'aria-label': '已遮罩，点击查看原帖',
+        },
         onClick: expandArticle,
+        onKeydown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            expandArticle(e);
+          }
+        },
       },
       [
-        el('span', { className: 'antislop-mask-label' }, [
-          el('span', { className: 'antislop-mask-badge', text: 'Slop' }),
-          targetHandle ? el('span', { className: 'antislop-mask-handle', text: `@${targetHandle}` }) : null,
-        ]),
-        el('div', { className: 'antislop-mask-actions' }, [
-          el('button', { type: 'button', className: 'antislop-btn', text: '临时查看', onClick: expandArticle }),
-          ...createRecoveryButtons(articleEl, item, result, targetHandle),
-        ]),
+        el('span', { className: 'antislop-mask-hint', text: '已遮罩 · 点击查看' }),
       ]
     );
     articleEl.appendChild(overlay);
@@ -1152,18 +1310,20 @@
       const existingWrap = articleEl.querySelector('.antislop-report-wrap');
       if (existingWrap) {
         if (existingWrap.hasAttribute('data-antislop-expanded-controls')) return false;
-        if (!existingWrap.classList?.contains('antislop-in-actionbar') && articleEl.querySelector('[role="group"]')) {
+        if (!existingWrap.classList?.contains('antislop-in-actionbar') && findOuterActionGroup(articleEl)) {
           return false;
         }
         return true;
       }
-      return !(articleEl.querySelector('[role="group"]') || articleEl.querySelector('[data-testid="User-Name"]'));
+      return !findOuterActionGroup(articleEl);
     }
     if (renderedKey === 'hidden') {
       return state === 'hidden' || state === 'collapsing';
     }
     if (renderedKey.startsWith('masked|')) {
-      return state === 'masked' && Boolean(articleEl.querySelector(':scope > .antislop-mask-overlay'));
+      const hasOverlay = state === 'masked' && Boolean(articleEl.querySelector(':scope > .antislop-mask-overlay'));
+      if (hasOverlay) setArticleChildrenInert(articleEl);
+      return hasOverlay;
     }
     if (renderedKey.startsWith('expanded|')) {
       return (
@@ -1229,14 +1389,15 @@
   function collapseArticleSmoothly(articleEl, item, result, fingerprint, startHeight) {
     if (!articleEl?.isConnected) return;
     const fp = fingerprint || computeFingerprint(item);
+    const targetItem = item;
     restoreArticle(articleEl);
     processedArticles.set(articleEl, {
       fingerprint: fp,
-      item,
+      item: targetItem,
       result,
       renderedKey: 'hidden',
     });
-    const h = Math.max(24, Math.round(Number(startHeight) || 0));
+    const h = Math.max(0, Math.round(Number(startHeight) || 0));
     articleEl.style.maxHeight = `${h}px`;
     articleEl.setAttribute('data-antislop-state', 'collapsing');
 
@@ -1255,24 +1416,40 @@
     ctrl.timerId = setTimeout(() => {
       autoCollapsingControllers.delete(articleEl);
       if (ctrl.cancelled || !articleEl.isConnected) return;
+      const curItem = extractTweetData(articleEl) || processedArticles.get(articleEl)?.item;
+      if (!isSameTweetNode(curItem, targetItem)) {
+        restoreArticle(articleEl);
+        processArticle(articleEl, { forceReprocess: true });
+        return;
+      }
       articleEl.classList.remove('antislop-auto-collapsing');
       articleEl.style.maxHeight = '';
       articleEl.setAttribute('data-antislop-state', 'hidden');
-      confirmPageInterception(articleEl, item);
+      confirmPageInterception(articleEl, targetItem);
       updateHiddenStreakIndicators();
     }, AUTO_COLLAPSE_MS);
   }
 
-  function updateHiddenStreakIndicators() {
-    if (!currentSettings.enabled) {
-      document.querySelectorAll('.antislop-streak-bar').forEach((n) => n.remove());
+  function updateHiddenStreakIndicators({ skipStabilize = false } = {}) {
+    if (!currentSettings.enabled || !getFocalTweetId()) {
+      const hadBars = Boolean(document.querySelector('.antislop-streak-bar'));
+      if (hadBars) {
+        withScrollAnchorPreserved(null, () => {
+          document.querySelectorAll('.antislop-streak-bar').forEach((n) => n.remove());
+        });
+      }
       return;
     }
 
+    const colRoot = document.querySelector('[data-testid="primaryColumn"]') || document;
+    const pageCtx = resolvePageContext();
     const desired = new Map();
     let streak = [];
     const flushStreak = () => {
-      if (!streak.length) return;
+      if (streak.length < 5) {
+        streak = [];
+        return;
+      }
       const run = streak.slice();
       streak = [];
       const lastCell = run[run.length - 1].cell;
@@ -1280,70 +1457,103 @@
       desired.set(lastCell, { key: `${run.length}:${runIds}`, run });
     };
 
-    for (const cell of document.querySelectorAll('[data-testid="cellInnerDiv"]')) {
+    for (const cell of colRoot.querySelectorAll('[data-testid="cellInnerDiv"], li[data-index]')) {
       const hidden = cell.querySelector('article[data-antislop-state="hidden"]');
       const visible = cell.querySelector('article:not([data-antislop-state="hidden"])');
-      if (hidden && !visible) streak.push({ cell, article: hidden });
-      else flushStreak();
+      if (hidden && !visible) {
+        const replyCtx = getArticleReplyContext(hidden, pageCtx);
+        if (replyCtx.afterFocal && !replyCtx.inDiscoverMore) {
+          streak.push({ cell, article: hidden });
+          continue;
+        }
+      }
+      flushStreak();
     }
     flushStreak();
 
-    document.querySelectorAll('.antislop-streak-bar').forEach((bar) => {
+    const applyBarDiff = () => {
+      document.querySelectorAll('.antislop-streak-bar').forEach((bar) => {
+        const cell = bar.parentElement;
+        if (!cell || !desired.has(cell)) {
+          bar.remove();
+        }
+      });
+
+      for (const [lastCell, { key, run }] of desired.entries()) {
+        const existingBar = Array.from(lastCell.children || []).find((ch) =>
+          ch.classList?.contains?.('antislop-streak-bar')
+        );
+        if (existingBar && existingBar.getAttribute('data-antislop-streak-key') === key) {
+          continue;
+        }
+        if (existingBar) existingBar.remove();
+
+        const bar = el(
+          'div',
+          {
+            className: 'antislop-streak-bar',
+            attrs: { 'data-antislop-ui': '1', 'data-antislop-streak-key': key },
+          },
+          [
+            el('span', { className: 'antislop-streak-text', text: `已静默收起 ${run.length} 条回复` }),
+            el('button', {
+              type: 'button',
+              className: 'antislop-btn',
+              text: '临时查看',
+              onClick: (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const expandedNodes = new Set(run.map((entry) => entry.article));
+                withScrollAnchorPreserved(expandedNodes, () => {
+                  for (const entry of run) {
+                    const meta = processedArticles.get(entry.article);
+                    if (meta?.item?.tweetId && entry.article.isConnected && entry.article.getAttribute('data-antislop-state') === 'hidden') {
+                      userExpandedTweetIds.add(meta.item.tweetId);
+                      applyDecision(entry.article, meta.item, meta.result, meta.fingerprint, { animate: false });
+                    }
+                  }
+                  updateHiddenStreakIndicators({ skipStabilize: true });
+                });
+              },
+            }),
+          ]
+        );
+        lastCell.insertBefore(bar, lastCell.firstChild);
+      }
+    };
+
+    let willMutate = false;
+    for (const bar of document.querySelectorAll('.antislop-streak-bar')) {
       const cell = bar.parentElement;
       if (!cell || !desired.has(cell)) {
-        bar.remove();
+        willMutate = true;
+        break;
       }
-    });
-
-    for (const [lastCell, { key, run }] of desired.entries()) {
-      const existingBar = Array.from(lastCell.children || []).find((ch) =>
-        ch.classList?.contains?.('antislop-streak-bar')
-      );
-      if (existingBar && existingBar.getAttribute('data-antislop-streak-key') === key) {
-        continue;
+    }
+    if (!willMutate) {
+      for (const [lastCell, { key }] of desired.entries()) {
+        const existingBar = Array.from(lastCell.children || []).find((ch) =>
+          ch.classList?.contains?.('antislop-streak-bar')
+        );
+        if (!existingBar || existingBar.getAttribute('data-antislop-streak-key') !== key) {
+          willMutate = true;
+          break;
+        }
       }
-      if (existingBar) existingBar.remove();
+    }
 
-      const singleArticle = run.length === 1 ? run[0].article : null;
-      const single = singleArticle && processedArticles.get(singleArticle);
-      const targetHandle = single && normalizeHandle(single.result.matchedHandle || single.item.handle);
-      const recoveryButtons = single
-        ? createRecoveryButtons(singleArticle, single.item, single.result, targetHandle)
-        : [];
-      const bar = el(
-        'div',
-        {
-          className: 'antislop-streak-bar',
-          attrs: { 'data-antislop-ui': '1', 'data-antislop-streak-key': key },
-        },
-        [
-          el('span', { className: 'antislop-streak-text', text: `已收起 ${run.length} 条` }),
-          el('button', {
-            type: 'button',
-            className: 'antislop-btn',
-            text: '临时查看',
-            onClick: (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              for (const entry of run) {
-                const meta = processedArticles.get(entry.article);
-                if (meta?.item?.tweetId && entry.article.isConnected && entry.article.getAttribute('data-antislop-state') === 'hidden') {
-                  userExpandedTweetIds.add(meta.item.tweetId);
-                  applyDecision(entry.article, meta.item, meta.result, meta.fingerprint, { animate: false });
-                }
-              }
-              updateHiddenStreakIndicators();
-            },
-          }),
-          ...recoveryButtons,
-        ]
-      );
-      lastCell.insertBefore(bar, lastCell.firstChild);
+    if (!willMutate) return;
+    if (skipStabilize) {
+      applyBarDiff();
+    } else {
+      withScrollAnchorPreserved(new Set(desired.keys()), applyBarDiff);
     }
   }
 
   function openReportContextMenu(anchorBtn, articleEl, getLatestItem) {
     const cur = getLatestItem() || {};
+    const snapshotItem = cur;
+    const resolveTargetArticle = () => findLiveArticleByTweetId(snapshotItem.tweetId, articleEl);
     const primary = normalizeHandle(cur.handle);
     const retweeter = normalizeHandle(cur.retweeterHandle);
     const quoted = normalizeHandle(cur.quotedHandle);
@@ -1351,7 +1561,10 @@
       {
         label: '屏蔽这条',
         sub: '只收起这一条，不拉黑作者',
-        onClick: () => eatSingleTweetWithAnimation(articleEl, getLatestItem()),
+        onClick: () => {
+          const live = resolveTargetArticle();
+          if (live?.articleEl) eatSingleTweetWithAnimation(live.articleEl, live.item || snapshotItem);
+        },
       },
     ];
 
@@ -1360,14 +1573,31 @@
         label: `拉黑 @${primary}`,
         danger: true,
         sub: '隐藏该账号的全部推文与回复',
-        onClick: () => blockAccountFromItem(primary, getLatestItem()),
+        onClick: () => {
+          const live = resolveTargetArticle();
+          blockAccountFromItem(primary, live?.item || snapshotItem);
+        },
       });
     }
     if (retweeter && retweeter !== primary) {
-      opts.push({ danger: true, label: `拉黑转帖 @${retweeter}`, onClick: () => blockAccountFromItem(retweeter, getLatestItem()) });
+      opts.push({
+        danger: true,
+        label: `拉黑转帖 @${retweeter}`,
+        onClick: () => {
+          const live = resolveTargetArticle();
+          blockAccountFromItem(retweeter, live?.item || snapshotItem);
+        },
+      });
     }
     if (quoted && quoted !== primary && quoted !== retweeter) {
-      opts.push({ danger: true, label: `拉黑引用 @${quoted}`, onClick: () => blockAccountFromItem(quoted, getLatestItem()) });
+      opts.push({
+        danger: true,
+        label: `拉黑引用 @${quoted}`,
+        onClick: () => {
+          const live = resolveTargetArticle();
+          blockAccountFromItem(quoted, live?.item || snapshotItem);
+        },
+      });
     }
     openFloatingMenu(anchorBtn, opts, `report_${cur.tweetId || primary}`);
   }
@@ -1380,14 +1610,12 @@
       return;
     }
 
-    const actionGroup = articleEl.querySelector('[role="group"]');
-    const anchor = actionGroup || articleEl.querySelector('[data-testid="User-Name"]');
-    if (!anchor) return;
+    const actionGroup = findOuterActionGroup(articleEl);
+    if (!actionGroup) return;
 
     const existing = articleEl.querySelector('.antislop-report-wrap');
     if (existing) {
-      const needsRelocate = Boolean(actionGroup && !existing.classList?.contains('antislop-in-actionbar'));
-      if (existing.hasAttribute('data-antislop-expanded-controls') || needsRelocate) {
+      if (existing.hasAttribute('data-antislop-expanded-controls') || existing.parentElement !== actionGroup) {
         existing.remove();
       } else {
         return;
@@ -1452,11 +1680,11 @@
       triggerChildren
     );
 
-    anchor.appendChild(
+    actionGroup.appendChild(
       el(
         'div',
         {
-          className: actionGroup ? 'antislop-report-wrap antislop-in-actionbar' : 'antislop-report-wrap',
+          className: 'antislop-report-wrap antislop-in-actionbar',
           attrs: { 'data-antislop-ui': '1' },
         },
         btn
@@ -1495,14 +1723,32 @@
     return out;
   }
 
-  function stabilizeAnchorAcrossFrames(anchorEl, initialTop) {
-    let userScrolled = false;
-    let anchorBeforeTop = initialTop;
-    let remainingFrames = 2;
-    let rafId = null;
-    let cleanupTimer = null;
+  function cancelActiveStabilization() {
+    if (activeStabilization) {
+      activeStabilization.cancel();
+      activeStabilization = null;
+    }
+  }
 
-    const markUserScrolled = (e) => {
+  function compensateScrollBy(deltaY) {
+    if (!Number.isFinite(deltaY) || Math.abs(deltaY) <= 2) return;
+    window.scrollBy(0, deltaY);
+    lastWrittenScrollY = window.scrollY || 0;
+  }
+
+  function attachUserScrollWatcher(onTakeover, initialScrollY = window.scrollY || 0) {
+    let triggered = false;
+    let baselineScrollY = initialScrollY;
+    lastWrittenScrollY = initialScrollY;
+
+    const trigger = () => {
+      if (triggered) return;
+      triggered = true;
+      cleanup();
+      onTakeover?.();
+    };
+
+    const onInput = (e) => {
       if (
         e &&
         e.type === 'keydown' &&
@@ -1510,37 +1756,119 @@
       ) {
         return;
       }
-      userScrolled = true;
+      trigger();
+    };
+
+    const checkUnexpectedScroll = () => {
+      if (triggered) return true;
+      const curY = window.scrollY || 0;
+      const expected = lastWrittenScrollY != null ? lastWrittenScrollY : baselineScrollY;
+      if (Math.abs(curY - expected) > 4) {
+        trigger();
+        return true;
+      }
+      return false;
     };
 
     const cleanup = () => {
+      window.removeEventListener('wheel', onInput);
+      window.removeEventListener('touchmove', onInput);
+      window.removeEventListener('keydown', onInput);
+      window.removeEventListener('scroll', checkUnexpectedScroll);
+    };
+
+    window.addEventListener('wheel', onInput, { passive: true });
+    window.addEventListener('touchmove', onInput, { passive: true });
+    window.addEventListener('keydown', onInput, { passive: true });
+    window.addEventListener('scroll', checkUnexpectedScroll, { passive: true });
+
+    const api = () => cleanup();
+    api.checkUnexpectedScroll = checkUnexpectedScroll;
+    return api;
+  }
+
+  function pickViewportAnchor(excludeSet = null) {
+    const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+    const colRoot = document.querySelector('[data-testid="primaryColumn"]') || document;
+    let anchorEl = null;
+    let anchorBeforeTop = 0;
+    let anchorItem = null;
+    let fallbackEl = null;
+    let fallbackTop = 0;
+    let fallbackItem = null;
+    for (const node of colRoot.querySelectorAll(ARTICLE_SELECTOR)) {
+      if (excludeSet?.has?.(node)) continue;
+      const st = node.getAttribute('data-antislop-state');
+      if (st === 'hidden' || st === 'collapsing' || st === 'eating') continue;
+      const r = node.getBoundingClientRect();
+      if (r.height <= 0) continue;
+      const nodeItem = processedArticles.get(node)?.item || extractTweetData(node);
+      if (r.top >= 0 && (vh <= 0 || r.top < vh)) {
+        anchorEl = node;
+        anchorBeforeTop = r.top;
+        anchorItem = nodeItem;
+        break;
+      }
+      if (!fallbackEl && r.bottom > 40 && (vh <= 0 || r.top < vh)) {
+        fallbackEl = node;
+        fallbackTop = r.top;
+        fallbackItem = nodeItem;
+      }
+    }
+    if (!anchorEl && fallbackEl) {
+      anchorEl = fallbackEl;
+      anchorBeforeTop = fallbackTop;
+      anchorItem = fallbackItem;
+    }
+    return anchorEl ? { anchorEl, anchorBeforeTop, anchorItem } : null;
+  }
+
+  function stabilizeAnchorAcrossFrames(anchorEl, initialTop, { anchorItem = null, maxFrames = 2, timeoutMs = 100 } = {}) {
+    cancelActiveStabilization();
+    let cancelled = false;
+    let anchorBeforeTop = initialTop;
+    let remainingFrames = maxFrames;
+    let rafId = null;
+    let cleanupTimer = null;
+
+    const cleanupScrollWatch = attachUserScrollWatcher(() => {
+      cancelled = true;
+      cleanup();
+    }, window.scrollY || 0);
+
+    const cleanup = () => {
+      cancelled = true;
       if (rafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
       }
       rafId = null;
       if (cleanupTimer) clearTimeout(cleanupTimer);
       cleanupTimer = null;
-      window.removeEventListener('wheel', markUserScrolled);
-      window.removeEventListener('touchmove', markUserScrolled);
-      window.removeEventListener('keydown', markUserScrolled);
-      activeStabilizeCleanups.delete(cleanup);
+      cleanupScrollWatch();
+      if (activeStabilization?.cancel === cleanup) {
+        activeStabilization = null;
+      }
     };
 
-    window.addEventListener('wheel', markUserScrolled, { passive: true, once: true });
-    window.addEventListener('touchmove', markUserScrolled, { passive: true, once: true });
-    window.addEventListener('keydown', markUserScrolled, { passive: true });
-    activeStabilizeCleanups.add(cleanup);
-    cleanupTimer = setTimeout(cleanup, 100);
+    activeStabilization = { cancel: cleanup };
+    cleanupTimer = setTimeout(cleanup, timeoutMs);
 
     const step = () => {
       rafId = null;
-      if (userScrolled || !anchorEl.isConnected) {
+      if (cancelled || !anchorEl.isConnected || cleanupScrollWatch.checkUnexpectedScroll()) {
         cleanup();
         return;
       }
+      if (anchorItem) {
+        const curItem = processedArticles.get(anchorEl)?.item || extractTweetData(anchorEl);
+        if (!isSameTweetNode(curItem, anchorItem)) {
+          cleanup();
+          return;
+        }
+      }
       const drift = anchorEl.getBoundingClientRect().top - anchorBeforeTop;
       if (Math.abs(drift) > 2) {
-        window.scrollBy(0, drift);
+        compensateScrollBy(drift);
         anchorBeforeTop = anchorEl.getBoundingClientRect().top;
       }
       remainingFrames -= 1;
@@ -1554,7 +1882,35 @@
     rafId = requestAnimationFrame(step);
   }
 
-  function applyAsyncSlopDecisionsWithStabilization(slopEntries, slopArticleSet) {
+  function countCollapsedLayoutNodes() {
+    return (
+      document.querySelectorAll('article[data-antislop-state="hidden"], article[data-antislop-state="collapsing"], .antislop-streak-bar')
+        .length
+    );
+  }
+
+  function withScrollAnchorPreserved(excludeSet, mutateFn, { maxFrames = 4, timeoutMs = 120 } = {}) {
+    const scrollY = window.scrollY || 0;
+    const anchorInfo = scrollY > 20 ? pickViewportAnchor(excludeSet) : null;
+    const beforeCount = anchorInfo ? countCollapsedLayoutNodes() : 0;
+    mutateFn();
+    if (!anchorInfo?.anchorEl || !anchorInfo.anchorEl.isConnected) return;
+    const drift = anchorInfo.anchorEl.getBoundingClientRect().top - anchorInfo.anchorBeforeTop;
+    const layoutChanged = countCollapsedLayoutNodes() !== beforeCount;
+    if (Math.abs(drift) > 2) {
+      compensateScrollBy(drift);
+      anchorInfo.anchorBeforeTop = anchorInfo.anchorEl.getBoundingClientRect().top;
+    }
+    if ((Math.abs(drift) > 2 || layoutChanged) && typeof requestAnimationFrame === 'function') {
+      stabilizeAnchorAcrossFrames(anchorInfo.anchorEl, anchorInfo.anchorBeforeTop, {
+        anchorItem: anchorInfo.anchorItem,
+        maxFrames,
+        timeoutMs,
+      });
+    }
+  }
+
+  function applyAsyncSlopDecisionsWithStabilization(slopEntries, slopArticleSet, { beforeHide = null } = {}) {
     const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
     const scrollY = window.scrollY || 0;
     const aboveEntries = [];
@@ -1572,34 +1928,15 @@
       }
     }
 
-    let anchorEl = null;
-    let anchorBeforeTop = 0;
-    if (aboveEntries.length > 0 && scrollY > 20) {
-      let fallbackEl = null;
-      let fallbackTop = 0;
-      for (const node of document.querySelectorAll(ARTICLE_SELECTOR)) {
-        if (slopArticleSet.has(node)) continue;
-        const st = node.getAttribute('data-antislop-state');
-        if (st === 'hidden' || st === 'collapsing') continue;
-        const r = node.getBoundingClientRect();
-        if (r.height <= 0) continue;
-        if (r.top >= 0 && (vh <= 0 || r.top < vh)) {
-          anchorEl = node;
-          anchorBeforeTop = r.top;
-          break;
-        }
-        if (!fallbackEl && r.bottom > 40 && (vh <= 0 || r.top < vh)) {
-          fallbackEl = node;
-          fallbackTop = r.top;
-        }
-      }
-      if (!anchorEl && fallbackEl) {
-        anchorEl = fallbackEl;
-        anchorBeforeTop = fallbackTop;
-      }
-    }
-
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    const hasAboveHide = aboveEntries.some(({ item, match }) => shouldCompletelyHide(item, match));
+    const hasTopStraddlingHide = visibleEntries.some(
+      ({ rect, item, match }) => rect.top < 0 && rect.bottom > 0 && shouldCompletelyHide(item, match)
+    );
+    const needsAnchor = (hasAboveHide || hasTopStraddlingHide) && scrollY > 20;
+    const anchorInfo = needsAnchor ? pickViewportAnchor(slopArticleSet) : null;
+
+    if (typeof beforeHide === 'function') beforeHide();
 
     for (const entry of belowEntries) {
       applyDecision(entry.articleEl, entry.item, entry.match, entry.fingerprint, { animate: false });
@@ -1607,16 +1944,31 @@
     for (const entry of aboveEntries) {
       applyDecision(entry.articleEl, entry.item, entry.match, entry.fingerprint, { animate: false });
     }
+    let hasCollapsingVisible = false;
     for (const entry of visibleEntries) {
-      if (shouldCompletelyHide(entry.item, entry.match) && !reducedMotion && entry.rect.height > 20) {
+      if (shouldCompletelyHide(entry.item, entry.match) && !reducedMotion && entry.rect.height > 0) {
+        hasCollapsingVisible = true;
+        blurFocusInside(entry.articleEl);
         collapseArticleSmoothly(entry.articleEl, entry.item, entry.match, entry.fingerprint, entry.rect.height);
       } else {
+        if (shouldCompletelyHide(entry.item, entry.match)) blurFocusInside(entry.articleEl);
         applyDecision(entry.articleEl, entry.item, entry.match, entry.fingerprint, { animate: !reducedMotion });
       }
     }
 
-    if (anchorEl && typeof requestAnimationFrame === 'function') {
-      stabilizeAnchorAcrossFrames(anchorEl, anchorBeforeTop);
+    if (anchorInfo?.anchorEl && anchorInfo.anchorEl.isConnected) {
+      const immediateDrift = anchorInfo.anchorEl.getBoundingClientRect().top - anchorInfo.anchorBeforeTop;
+      if (Math.abs(immediateDrift) > 2) {
+        compensateScrollBy(immediateDrift);
+        anchorInfo.anchorBeforeTop = anchorInfo.anchorEl.getBoundingClientRect().top;
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        stabilizeAnchorAcrossFrames(anchorInfo.anchorEl, anchorInfo.anchorBeforeTop, {
+          anchorItem: anchorInfo.anchorItem,
+          maxFrames: hasTopStraddlingHide && hasCollapsingVisible ? 18 : 2,
+          timeoutMs: hasTopStraddlingHide && hasCollapsingVisible ? 260 : 100,
+        });
+      }
     }
   }
 
@@ -1712,7 +2064,7 @@
       applyAsyncSlopDecisionsWithStabilization(slopEntries, slopArticleSet);
     }
 
-    updateHiddenStreakIndicators();
+    updateHiddenStreakIndicators({ skipStabilize: slopEntries.length > 0 });
   }
 
   function resetDetailPageContext() {
@@ -1726,6 +2078,7 @@
     const curPath = window.location.pathname;
     if (curPath === lastPathname) return false;
     lastPathname = curPath;
+    cancelActiveStabilization();
     resetDetailPageContext();
     hasCompletedScan = false;
     pendingQueue.clear();
@@ -1734,7 +2087,7 @@
     userExpandedTweetIds.clear();
     document.querySelectorAll('article[data-antislop-state="collapsing"], article[data-antislop-state="eating"]')
       .forEach(restoreArticle);
-    streakRevealedTweetIds.clear();
+    userMaskedTweetIds.clear();
     closeFloatingMenu();
     syncBadgeCount();
     syncThemeAttr();
@@ -1921,9 +2274,6 @@
     if (!articleEl?.isConnected || !currentSettings.enabled || !localRulesReady) {
       return { changedVisibility: false };
     }
-    if (eatingControllers.has(articleEl) || autoCollapsingControllers.has(articleEl)) {
-      return { changedVisibility: false };
-    }
 
     const ctx = pageCtx || resolvePageContext();
     const selfHandle = detectSelfHandle();
@@ -1935,6 +2285,18 @@
       reapplyOnly ? existing?.item || null : null
     );
     if (!item) return { changedVisibility: false };
+
+    if (eatingControllers.has(articleEl) || autoCollapsingControllers.has(articleEl)) {
+      if (existing && !isSameTweetNode(existing.item, item)) {
+        if (existing.item?.tweetId && pageFilteredTweetIds.delete(existing.item.tweetId)) {
+          syncBadgeCount();
+        }
+        restoreArticle(articleEl);
+        articleEl.querySelectorAll('.antislop-report-wrap').forEach((n) => n.remove());
+      } else {
+        return { changedVisibility: false };
+      }
+    }
 
     const fingerprint = computeFingerprint(item);
     if (!reapplyOnly && !forceReprocess && existing && existing.fingerprint === fingerprint) {
@@ -2012,9 +2374,11 @@
       pageFilteredTweetIds.clear();
       closeFloatingMenu();
       syncBadgeCount();
-      document.querySelectorAll('.antislop-report-wrap').forEach((n) => n.remove());
-      document.querySelectorAll(ARTICLE_SELECTOR).forEach(restoreArticle);
-      updateHiddenStreakIndicators();
+      withScrollAnchorPreserved(null, () => {
+        document.querySelectorAll('.antislop-report-wrap').forEach((n) => n.remove());
+        document.querySelectorAll(ARTICLE_SELECTOR).forEach(restoreArticle);
+        updateHiddenStreakIndicators({ skipStabilize: true });
+      });
       return;
     }
 
@@ -2026,19 +2390,38 @@
 
     const articles = Array.from(document.querySelectorAll(ARTICLE_SELECTOR));
     const pageCtx = resolvePageContext(articles);
-
-    for (const art of articles) {
-      processArticle(art, {
-        forceReprocess,
-        reapplyOnly,
-        allowAsyncAi: true,
-        pageCtx,
-      });
+    const selfHandle = detectSelfHandle();
+    const excludeFromAnchor = new Set();
+    if ((window.scrollY || 0) > 20) {
+      for (const art of articles) {
+        const meta = processedArticles.get(art);
+        const probeItem = extractTweetWithContext(art, pageCtx, selfHandle, reapplyOnly ? meta?.item || null : null);
+        if (!probeItem) {
+          excludeFromAnchor.add(art);
+          continue;
+        }
+        const { resolved, isKnown } = evaluateFastLocalAndCache(probeItem, selfHandle);
+        const effectiveRes = isKnown ? resolved : meta?.result || resolved;
+        if (!isDecisionAllowed(effectiveRes) || art.getAttribute?.('data-antislop-state')) {
+          excludeFromAnchor.add(art);
+        }
+      }
     }
 
-    hasCompletedScan = true;
-    syncBadgeCount();
-    updateHiddenStreakIndicators();
+    withScrollAnchorPreserved(excludeFromAnchor, () => {
+      for (const art of articles) {
+        processArticle(art, {
+          forceReprocess,
+          reapplyOnly,
+          allowAsyncAi: true,
+          pageCtx,
+        });
+      }
+
+      hasCompletedScan = true;
+      syncBadgeCount();
+      updateHiddenStreakIndicators({ skipStabilize: true });
+    });
   }
 
   function scheduleScan() {
@@ -2075,9 +2458,13 @@
         userExpandedTweetIds.add(idStr);
         if (meta?.result && !isDecisionAllowed(meta.result)) {
           const expandedKey = computeRenderedKey(item, meta.result);
-          renderExpandedArticle(node, item, meta.result, meta.fingerprint, expandedKey);
+          withScrollAnchorPreserved(new Set([node]), () => {
+            renderExpandedArticle(node, item, meta.result, meta.fingerprint, expandedKey);
+            updateHiddenStreakIndicators({ skipStabilize: true });
+          });
         }
-        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+        node.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
         node.classList.add('antislop-peek-highlight');
         setTimeout(() => node.classList.remove('antislop-peek-highlight'), 2200);
         return { ok: true, found: true };
@@ -2232,15 +2619,20 @@
       if (dirtyArticles.size > 0 && currentSettings.enabled && localRulesReady) {
         const pageCtx = resolvePageContext();
         let anyVisibilityChanged = false;
-        for (const art of dirtyArticles) {
-          if (!art.isConnected) continue;
-          const res = processArticle(art, { forceReprocess: false, allowAsyncAi: true, pageCtx });
-          if (res?.changedVisibility) anyVisibilityChanged = true;
-        }
+        withScrollAnchorPreserved(dirtyArticles, () => {
+          for (const art of dirtyArticles) {
+            if (!art.isConnected) continue;
+            const res = processArticle(art, { forceReprocess: false, allowAsyncAi: true, pageCtx });
+            if (res?.changedVisibility) anyVisibilityChanged = true;
+          }
+          if (!pageCtx.newlyFoundFocal && !pageCtx.newlyFoundDiscoverMore) {
+            if ((anyVisibilityChanged && getFocalTweetId()) || document.querySelector('.antislop-streak-bar')) {
+              updateHiddenStreakIndicators({ skipStabilize: true });
+            }
+          }
+        });
         if (pageCtx.newlyFoundFocal || pageCtx.newlyFoundDiscoverMore) {
           scanTweets(true);
-        } else if (anyVisibilityChanged || document.querySelector('.antislop-streak-bar')) {
-          updateHiddenStreakIndicators();
         }
       } else {
         if (hasExternal && document.querySelector('.antislop-streak-bar')) {
@@ -2288,14 +2680,8 @@
         clearTimeout(activeToastTimer);
         activeToastTimer = null;
       }
-      for (const cleanupFn of Array.from(activeStabilizeCleanups)) {
-        try {
-          cleanupFn();
-        } catch {
-          // ignore
-        }
-      }
-      activeStabilizeCleanups.clear();
+      cancelActiveStabilization();
+      lastWrittenScrollY = null;
       pendingQueue.clear();
       localInterceptQueue.clear();
       document.removeEventListener('DOMContentLoaded', onDocContentLoaded);
