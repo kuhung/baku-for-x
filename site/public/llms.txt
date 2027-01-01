@@ -8,7 +8,8 @@
 - [Chrome Web Store](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad): One-click Chrome extension installation (supports zh_CN and zh_TW).
 - [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje): One-click Microsoft Edge extension installation (supports zh_CN and zh_TW).
 - [GitHub Repository (MIT)](https://github.com/kuhung/baku-for-x): Full extension and Cloudflare Worker source code.
-- [Architecture & 3-Week Review](https://kuhung.me/posts/a-review-for-ai-slop-baku/): Motivation and precision-first evaluation notes.
+- [Launch Data Review (Part 1, 2027-01-01)](https://kuhung.me/posts/baku-ai-slop-data-iteration/): Analysis of 15,022 live reply records (~18% estimated AI slop in X replies), prompt ablation, and Blue-verified threshold calibration.
+- [Architecture & 3-Week Review (2026-12-08)](https://kuhung.me/posts/a-review-for-ai-slop-baku/): Motivation and precision-first evaluation notes.
 - [Privacy Policy](https://kuhung.me/baku-privacy/): Detailed disclosure of local storage, shared filtering payloads, and salted IP-hash rate limiting.
 
 ## Core Capabilities & Architecture

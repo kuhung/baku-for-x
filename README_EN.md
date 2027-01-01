@@ -64,7 +64,9 @@ To prevent prompt regressions and noisy-user overfitting, Baku uses a reproducib
 2. **Anti-Leakage Split Evaluation ([`server/src/eval.js`](server/src/eval.js) · `npm run eval:suite`)**: Organizes datasets chronologically with zero handle/thread overlap across a read-only regression baseline (`baseline-v1`), tuning set (`dev`), and future unseen holdout (`holdout`). Official scoring accepts `verified` labels only, exits non-zero on missing credentials/empty splits/missing model answers, and reports `N/A` for zero-denominator metrics.
 3. **Real-World Base-Rate Check & Threshold Trade-off**: Dispute sets over-represent hard boundary cases, so model and threshold changes are also checked against random recent `ALLOW` replies from production `decision_logs` to measure true timeline false-positive rate before choosing the recall/precision operating point.
 
-> Read the 3-week production write-up and evaluation notes: [A review for AI slop filter: Baku for X AI slop (Chinese)](https://kuhung.me/posts/a-review-for-ai-slop-baku/).
+> Further production data and evaluation write-ups (Chinese):
+> - [Baku Launch Data Review (Part 1): ~18% AI Slop in X Replies, Mitigation & Tuning](https://kuhung.me/posts/baku-ai-slop-data-iteration/) (2027-01-01)
+> - [A review for AI slop filter: Baku for X AI slop](https://kuhung.me/posts/a-review-for-ai-slop-baku/) (2026-12-08)
 
 ---
 

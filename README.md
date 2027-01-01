@@ -62,7 +62,9 @@
 2. **防泄漏分集评测（[`server/src/eval.js`](server/src/eval.js) · `npm run eval:suite`）**：按时间先后与「账号 + 讨论串零重叠」切分只读历史基线（`baseline-v1`）、开发调优集（`dev`）与未来未见盲测集（`holdout`），默认仅对人工复核标签（`verified`）计分；`--verify` 在缺凭据、空分集或模型缺失判定时严格非零退出，0 分母指标显式输出 `N/A`。
 3. **真实底噪抽检与阈值取舍**：边界争端集的误杀率不能直接代表时间线真实体验，每次模型或阈值变更均同步抽检线上 `decision_logs` 真实普通放行回复，校验普通帖底噪误杀率，再结合对高召回与低误杀的实际容忍度确定模型与阈值档位。
 
-> 更多上线实测数据与思路复盘见作者文章：[《一个 AI Slop 过滤器的复盘回顾：Baku for X AI slop》](https://kuhung.me/posts/a-review-for-ai-slop-baku/)。
+> 更多上线实测数据与迭代复盘见作者文章：
+> - [《静貘 Baku 上线数据复盘（一）：X 评论区 AI 水帖占比 18%，应对与调优》](https://kuhung.me/posts/baku-ai-slop-data-iteration/)（2027-01-01）
+> - [《一个 AI Slop 过滤器的复盘回顾：Baku for X AI slop》](https://kuhung.me/posts/a-review-for-ai-slop-baku/)（2026-12-08）
 
 ---
 

@@ -21,6 +21,7 @@ export const LINKS = {
   github: 'https://github.com/kuhung/baku-for-x',
   privacy: 'https://kuhung.me/baku-privacy/',
   blogReview: 'https://kuhung.me/posts/a-review-for-ai-slop-baku/',
+  blogDataIteration: 'https://kuhung.me/posts/baku-ai-slop-data-iteration/',
   email: 'hi@kuhung.me',
   site: 'https://baku.kuhung.me/',
 }
@@ -112,6 +113,23 @@ export const ACCURACY_PILLARS: { step: string; title: string; body: string }[] =
     step: '03 · 同基准对照更新',
     title: '更稳才切换，不盲目追新',
     body: '每次调整判别规则或更新云端模型前，都会在同一批样本外数据集上做对照评测，确认精确率与延迟都更可靠后再上线。',
+  },
+]
+
+export const REVIEW_ARTICLES: { date: string; tag: string; title: string; summary: string; href: string }[] = [
+  {
+    date: '2027-01-01',
+    tag: '数据迭代',
+    title: '静貘 Baku 上线数据复盘（一）：X 评论区 AI 水帖占比 18%，应对与调优',
+    summary: '基于 15,022 条线上判别记录估算评论区水帖比例，记录提示词消融与蓝 V 误漏调优过程。',
+    href: LINKS.blogDataIteration,
+  },
+  {
+    date: '2026-12-08',
+    tag: '三周回顾',
+    title: '一个 AI Slop 过滤器的复盘回顾：Baku for X AI slop',
+    summary: '为什么做静貘、单条先行与四层过滤的设计取舍，以及上线前三周的实测观察。',
+    href: LINKS.blogReview,
   },
 ]
 
