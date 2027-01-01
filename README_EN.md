@@ -42,7 +42,7 @@ After installing, open `https://x.com` to start filtering automatically with the
 
 After X opened creator revenue sharing, replies flooded with engagement-farming AI comments that echo the parent post with zero new information. Keyword blocklists miss paraphrased templates, and manually opening profiles to block takes too much effort.
 
-Baku is built on a **precision-over-recall** architecture powered by **Google Gemini Decisions** ([`gemini-decision-1`](worker/src/aiVerifier.js)) with zero output tokens and no embedding-model retrieval step:
+Baku's core classifier is powered by **Google Gemini Decisions** ([`gemini-decision-2`](worker/src/aiVerifier.js)) with zero output tokens and no embedding-model retrieval step:
 
 <p align="center">
   <img src="docs/assets/baku-architecture.png" width="760" alt="Baku four-tier filtering and flywheel architecture diagram" />
@@ -50,11 +50,19 @@ Baku is built on a **precision-over-recall** architecture powered by **Google Ge
 
 1. **Local O(1) Fast-Path ([`extension/src/content.js`](extension/src/content.js) · [`shared.js`](extension/src/shared.js))**: Mounts at `document_start`, isolates X's "Discover more" recommendation feed, and resolves local allow/block lists with zero network requests. Only unseen posts inside the active scan scope (replies and quote posts by default) are batched up to 25 items per request.
 2. **Edge Cache & Abuse Protection ([`worker/src/app.js`](worker/src/app.js) · [`flywheelStore.js`](worker/src/flywheelStore.js))**: The Cloudflare Worker checks the shared L2 account `blacklist` (author, retweeter, and quoted handles) and D1 L1 `post_decisions` cache (20,000-row cap with 90-day excerpt pruning), then applies salted SHA-256 IP rate limits and daily quotas before invoking AI inference.
-3. **Context-Aware Decision Scoring ([`worker/src/aiVerifier.js`](worker/src/aiVerifier.js))**: Deduplicates `SharedParentPost` context once per thread and sends structured criteria to `gemini-decision-1`:
-   - **Slop criteria (`true_description`)**: (1) AI reply cadences (fake agreement + elevation, structured summary/guide templates, em-dash punchlines, machine-translated hype); (2) soft-ad pitches and clickbait funnels; (3) mutual-follow / account-farming noise.
-   - **Human speech safeguard (`false_description`)**: Short colloquial reactions, casual agreement, everyday banter or profanity, community memes, blunt rebuttals or questions, `@grok` utility summons, raw first-hand debugging notes, and normal product announcements.
-   - **Thresholds & quote attribution**: Replies trigger at `p >= 0.50` while timeline posts require `p >= 0.55`. Quote posts run an extra `choice` check (`OUTER` vs `QUOTED_ONLY`) so humans quoting slop to critique it stay unaffected.
+3. **Context-Aware Decision Scoring ([`worker/src/aiVerifier.js`](worker/src/aiVerifier.js))**: Deduplicates `SharedParentPost` context once per thread and sends structured criteria to `gemini-decision-2`:
+   - **Slop criteria (`true_description`)**: (1) AI reply and pseudo-expert cadences (fake agreement + elevation, textbook contrast breakdowns, semicolon-structured news summaries, guide templates, em-dash punchlines, artificial follow-up hooks, machine-translated hype); (2) soft-ad pitches and clickbait funnels; (3) mutual-follow / account-farming noise.
+   - **Human speech safeguard (`false_description`)**: Short colloquial reactions, direct technical answers, crisp one-sentence opinions or banter, everyday profanity, community memes, blunt rebuttals or questions, `@grok` utility summons, raw first-hand debugging notes, domain-specific academic threads, and normal game/stream/product announcements.
+   - **Thresholds & quote attribution**: Uses a single unified threshold `effectiveProb >= 0.45` with a `+0.35` prior score boost for Blue-verified (`VerifiedBlue`) accounts (equivalent to triggering Blue-verified posts at raw `p >= 0.10` while keeping standard unverified users at `p >= 0.45`, with raw `slopProb` preserved for storage and L2 escalation). Quote posts run an extra `choice` check (`OUTER` vs `QUOTED_ONLY`) so humans quoting slop to critique it stay unaffected; missing model decision fields fail open as `ai_fallback_allow` instead of silently counting as clean.
 4. **Post-First Escalation & Appeal Calibration (`POST /api/v1/signal`)**: An account escalates to the shared L2 blacklist only after 3 net `SLOP` posts or multi-user quorum plus 3-metric Gemini Decisions account review (`is_slop_account` + `severity >= 2.0`). Any single user **Allow** or **Trust** action restores visibility immediately, demotes auto-escalated accounts back to post-level filtering, and feeds calibration samples back into `flywheel_samples`.
+
+### Data Iteration & Offline Verification Loop
+
+To prevent prompt regressions and noisy-user overfitting, Baku uses a reproducible offline evaluation pipeline:
+
+1. **Idempotent Incremental Sync & Noise Isolation ([`server/src/syncSamples.js`](server/src/syncSamples.js) · `npm run sync:samples`)**: Pulls new `flywheel_samples` from D1 with cursor tracking, atomic writes, and an in-place update refresh window; preserves conflicting report/appeal pairs on the same tweet for human review; isolates external-client burst-hiding sessions via a strict 2-minute sliding window.
+2. **Anti-Leakage Split Evaluation ([`server/src/eval.js`](server/src/eval.js) · `npm run eval:suite`)**: Organizes datasets chronologically with zero handle/thread overlap across a read-only regression baseline (`baseline-v1`), tuning set (`dev`), and future unseen holdout (`holdout`). Official scoring accepts `verified` labels only, exits non-zero on missing credentials/empty splits/missing model answers, and reports `N/A` for zero-denominator metrics.
+3. **Real-World Base-Rate Check & Threshold Trade-off**: Dispute sets over-represent hard boundary cases, so model and threshold changes are also checked against random recent `ALLOW` replies from production `decision_logs` to measure true timeline false-positive rate before choosing the recall/precision operating point.
 
 > Read the 3-week production write-up and evaluation notes: [A review for AI slop filter: Baku for X AI slop (Chinese)](https://kuhung.me/posts/a-review-for-ai-slop-baku/).
 

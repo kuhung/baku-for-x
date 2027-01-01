@@ -37,6 +37,11 @@ Counts are served in `O(1)` from the trigger-maintained `flywheel_counters` sing
 ### `GET /api/v1/stats`
 Returns aggregated flywheel counts from `flywheel_counters` (with the same 60-second in-memory and `Cache-Control: public, max-age=60` cache) without health metadata.
 
+Both `GET /health` and `GET /api/v1/stats` also include `observedSlopRate7d` (rolling 7 Shanghai calendar days, inclusive of today, aggregated from `classify_daily`):
+- `windowDays` (`7`), `totalItems`, `totalSlop` (`blacklistSlop + cacheSlop + aiSlop`), `observedRate` (`totalSlop / totalItems`, or `null` when `totalItems === 0`), `aiItems`, `aiSlop`, `aiRate` (`aiSlop / aiItems`, or `null` when `aiItems === 0`), `blacklistSlop`, `cacheSlop`.
+- Denominator counts only server-completed evaluations (`source` in `blacklist`, `post_cache`, `ai_model`), excluding `whitelist`, `ai_unconfigured`, `rate_limited_allow`, and `ai_fallback_allow`.
+- During the first week after enabling `classify_daily`, the object reflects the partial accumulated window. When `SKIP_RUNTIME_SCHEMA_INIT=true` is enabled in production and `worker/schema.sql` has not yet been applied to D1, `observedSlopRate7d` degrades gracefully to `null`.
+
 ---
 
 ## 2. Incremental Shared Blacklist Sync (L2)
@@ -56,10 +61,10 @@ Query parameters (optional):
 Evaluates up to 25 items per request in order:
 1. Client `whitelist` -> `ALLOW (source: "whitelist")`
 2. Bulk L2 `blacklist` check (outer, retweeter, quoted handles) -> `SLOP (scope: "ACCOUNT", source: "blacklist")`
-3. Bulk L1 `post_decisions` cache lookup -> cached `SLOP` / `ALLOW (scope: "TWEET", source: "post_cache", slopProb)`
-4. Unseen posts -> rate-limit & daily budget check -> `AiVerifier.classifyTweetsBatch` (single Gemini `gemini-decision-1` request for all pending items, zero output tokens) -> persisted asynchronously into `post_decisions` (preserving `slop_prob`).
+3. Bulk L1 `post_decisions` cache lookup -> cached `SLOP` / `ALLOW (scope: "TWEET", source: "post_cache", slopProb)`. Existing cached rows continue serving their stored verdicts until pruned or overwritten by appeal/quorum.
+4. Unseen posts -> rate-limit & daily budget check -> `AiVerifier.classifyTweetsBatch` (single Gemini `gemini-decision-2` request for all pending items, zero output tokens; unified threshold `effectiveProb >= 0.45` with a `+0.35` prior score boost for Blue-verified accounts, `noul` rounded to 3 decimals before boosting/comparison, raw `slopProb` preserved; missing answers fail open as `ai_fallback_allow`) -> persisted asynchronously into `post_decisions` (preserving raw `slop_prob`).
 
-When an account accumulates `ACCOUNT_ESCALATION_THRESHOLD` (default `3`) distinct `SLOP` posts in `post_decisions` (net of appeals), it automatically escalates into the shared L2 `blacklist` (`source: "post_escalation"`).
+When an account accumulates `ACCOUNT_ESCALATION_THRESHOLD` (default `3`) distinct high-confidence `SLOP` posts in `post_decisions` (`slop_prob >= 0.55`, multi-user `source = 'quorum'`, or legacy `slop_prob IS NULL`, net of appeals), it automatically escalates into the shared L2 `blacklist` (`source: "post_escalation"`). Low-score high-recall hits (`slop_prob < 0.55`, including single-reporter `user_verified` hits) remain strictly at L1 post scope.
 
 If `ALLOW_PUBLIC_CLASSIFY=false` and `API_AUTH_TOKEN` is unmatched, returns `403 Forbidden`. When `API_AUTH_TOKEN` is unset and quotas are exceeded, degrades gracefully to `ALLOW (source: "rate_limited_allow")`.
 
@@ -75,7 +80,7 @@ Records explicit user feedback signals emitted silently by the extension, persis
 - `APPEAL_TWEET` (L1): stores `FP_TWEET` sample and `APPEAL` vote; immediately flips `post_decisions` to `ALLOW (source: "appealed")` when `appealCount >= 1` and net votes fall below quorum.
 - `BLOCK_ACCOUNT` (L2): records `(handle, clientId)` `REPORT` vote and `FN_ACCOUNT` sample.
   - Promotes to `blacklist` immediately on `BLACKLIST_REPORT_QUORUM` (counting `reportCount - 2 * appealCount`).
-  - Otherwise aggregates up to 5 recent `flywheel_samples` for the handle and calls `gemini-decision-1` (`verifyAccountCandidate`). Dedicated slop accounts promote (`source: "ai_verified"`); occasional noisy tweets from ordinary authors are downgraded to L1 `post_decisions` only (`postSlop: true`).
+  - Otherwise aggregates up to 5 recent `flywheel_samples` for the handle and calls `gemini-decision-2` (`verifyAccountCandidate`). Dedicated slop accounts promote (`source: "ai_verified"`); occasional noisy tweets from ordinary authors are downgraded to L1 `post_decisions` only (`postSlop: true`).
 - `UNBLOCK_ACCOUNT` (L2): revokes the reporter's `REPORT` vote and deactivates `blacklist` if reports drop to 0 or net votes fall below quorum.
 - `APPEAL_ACCOUNT` (L2): records `APPEAL` vote and `FP_ACCOUNT` sample. Following an innocence-presumption rule:
   - 1 `APPEAL_ACCOUNT` immediately deactivates `ai_verified` or `post_escalation` entries back to L1 post-level filtering;

@@ -485,6 +485,29 @@ export function createFlywheelApp(options = {}) {
           }
         }
 
+        const metrics = { totalItems: 0, blacklistSlop: 0, cacheSlop: 0, aiItems: 0, aiSlop: 0 };
+        for (const r of finalResults) {
+          if (!r) continue;
+          if (r.source === 'blacklist') {
+            metrics.totalItems += 1;
+            metrics.blacklistSlop += 1;
+          } else if (r.source === 'post_cache') {
+            metrics.totalItems += 1;
+            if (r.verdict === 'SLOP') metrics.cacheSlop += 1;
+          } else if (r.source === 'ai_model') {
+            metrics.totalItems += 1;
+            metrics.aiItems += 1;
+            if (r.verdict === 'SLOP') metrics.aiSlop += 1;
+          }
+        }
+        if (metrics.totalItems > 0) {
+          const metricsPromise = Promise.resolve()
+            .then(() => store.recordClassifyMetrics(metrics, receivedAt))
+            .catch(() => {});
+          if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(metricsPromise);
+          else await metricsPromise;
+        }
+
         if (items.some((item, index) => hasContributionPayload(item, rawItems[index]))) {
           await trackContribution(store, body.clientId, receivedAt, ctx);
         }

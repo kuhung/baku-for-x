@@ -65,7 +65,7 @@ test('Gemini Decision 1 batch classify evaluates multiple posts in 1 request, ca
       assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/decisions');
       assert.equal(init.headers['x-goog-api-key'], 'gm-test-key');
       const body = JSON.parse(init.body);
-      assert.equal(body.model, 'gemini-decision-1');
+      assert.equal(body.model, 'gemini-decision-2');
       assert.ok(typeof body.input === 'string' && body.input.includes('[0]'));
       assert.ok(typeof body.questions?.p_0_slop?.criteria?.true_description === 'string');
       if (aiCalls === 1) {
@@ -788,7 +788,7 @@ test('FlywheelStore preserves context & original AI scores in flywheel_samples/p
         missedAiCalls += 1;
         answers.p_0_slop =
           missedAiCalls === 1
-            ? { type: 'noul', noul: 0.31, confidence: 0.69 }
+            ? { type: 'noul', noul: 0.05, confidence: 0.95 }
             : { type: 'noul', noul: 0.79, confidence: 0.88 };
       }
       return new Response(JSON.stringify({ answers }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -904,7 +904,7 @@ test('FlywheelStore preserves context & original AI scores in flywheel_samples/p
       .bind('500011')
       .first();
     assert.equal(fnSample.orig_verdict, 'ALLOW');
-    assert.equal(fnSample.orig_slop_prob, 0.31);
+    assert.equal(fnSample.orig_slop_prob, 0.05);
     assert.equal(fnSample.orig_source, 'ai_model');
     assert.equal(fnSample.parent_handle, 'focal_author');
     assert.equal(fnSample.is_reply, 1);
@@ -964,6 +964,295 @@ test('SLOP excerpts survive log rotation, appeals and capacity pruning; ALLOW st
     assert.equal(row.parent_excerpt, '');
     row = await db.prepare('SELECT text_excerpt FROM post_decisions WHERE tweet_id = ?').bind('920001').first();
     assert.equal(row.text_excerpt, 'recovered');
+  } finally {
+    db.close();
+  }
+});
+
+test('AiVerifier treats missing decision answers as ai_fallback_allow and eval enforces verified labels, F1=0, and non-zero failure exits', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { AiVerifier } = await import('../../worker/src/aiVerifier.js');
+  const { evaluateWithVerifier, loadDatasetSamples } = await import('../src/eval.js');
+
+  const emptyAnswerVerifier = new AiVerifier({
+    apiKey: 'test-key',
+    fetchImpl: async () => new Response(JSON.stringify({ answers: {} }), { status: 200 }),
+  });
+  const [res] = await emptyAnswerVerifier.classifyTweetsBatch([
+    { tweetId: '1001', handle: 'alice', text: 'hello world', isReply: true },
+  ]);
+  assert.equal(res.source, 'ai_fallback_allow');
+  assert.equal(res.slopProb, null);
+  assert.equal(res.reason, 'Missing decision answer');
+
+  const evalRep = await evaluateWithVerifier(
+    [{ sampleId: 's1', tweetId: '1001', handle: 'alice', text: 'hello world', isReply: true, signalType: 'FN_TWEET' }],
+    emptyAnswerVerifier
+  );
+  assert.equal(evalRep.failures, 1);
+  assert.equal(evalRep.evaluated, 0);
+  assert.equal(evalRep.accuracy, null);
+  assert.equal(evalRep.precision, null);
+  assert.equal(evalRep.recall, null);
+  assert.equal(evalRep.f1, null);
+  assert.equal(evalRep.fpRate, null);
+
+  // TP=0, FP=1, FN=1 => F1 denominator is 2, so F1 must be 0 (not null)
+  const wrongVerifier = {
+    classifyTweetsBatch: async (items) =>
+      items.map((it) => ({
+        verdict: it.tweetId === 't_fn' ? 'ALLOW' : 'SLOP',
+        source: 'ai_model',
+        slopProb: it.tweetId === 't_fn' ? 0.1 : 0.9,
+        reason: 'test',
+      })),
+  };
+  const zeroF1Rep = await evaluateWithVerifier(
+    [
+      { sampleId: 'fn1', tweetId: 't_fn', handle: 'a', text: 'x', signalType: 'FN_TWEET' },
+      { sampleId: 'fp1', tweetId: 't_fp', handle: 'b', text: 'y', signalType: 'FP_TWEET' },
+    ],
+    wrongVerifier
+  );
+  assert.equal(zeroF1Rep.tp, 0);
+  assert.equal(zeroF1Rep.fp, 1);
+  assert.equal(zeroF1Rep.fn, 1);
+  assert.equal(zeroF1Rep.f1, 0);
+
+  // Rows missing labelStatus must be excluded by default when no annotations file is supplied
+  const tmpFile = path.join(os.tmpdir(), `baku-unlabeled-${Date.now()}.jsonl`);
+  try {
+    fs.writeFileSync(
+      tmpFile,
+      [
+        JSON.stringify({ sampleId: 'u1', expectedVerdict: 'SLOP', input: { text: 'no labelStatus' } }),
+        JSON.stringify({ sampleId: 'v1', expectedVerdict: 'SLOP', labelStatus: 'verified', input: { text: 'verified row' } }),
+      ].join('\n') + '\n',
+      'utf8'
+    );
+    const defaultLoaded = loadDatasetSamples(tmpFile);
+    assert.equal(defaultLoaded.samples.length, 1);
+    assert.equal(defaultLoaded.samples[0].sampleId, 'v1');
+    assert.equal(defaultLoaded.heldOutUnverified, 1);
+  } finally {
+    fs.rmSync(tmpFile, { force: true });
+  }
+});
+
+test('syncRemoteSamples handles empty-to-populated in-place updates, created_at updates, conflicts, idempotency, and strict 2-min burst windows', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { syncRemoteSamples } = await import('../src/syncSamples.js');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'baku-sync-test-'));
+  try {
+    // 1. Batch with only empty text advances cursor; later in-place text backfill on id=10 enters inbox
+    const r1 = syncRemoteSamples({
+      evalDir: tmpDir,
+      queryFn: () => [
+        { id: 10, signal_type: 'FN_TWEET', handle: 'a', tweet_id: 't10', text: '', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:00:00Z' },
+      ],
+    });
+    assert.equal(r1.lastSampleId, 10);
+    assert.equal(r1.filteredEmpty, 1);
+
+    const r1b = syncRemoteSamples({
+      evalDir: tmpDir,
+      queryFn: () => [
+        { id: 10, signal_type: 'FN_TWEET', handle: 'a', tweet_id: 't10', text: 'backfilled text', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:00:00Z' },
+      ],
+    });
+    assert.equal(r1b.inserted, 1);
+    assert.equal(r1b.totalInbox, 1);
+
+    // 2. Strict 2-min sliding window: 10:00:00, 10:01:30, 10:03:00 spans 3 min -> NOT a burst
+    const rSpread = syncRemoteSamples({
+      evalDir: tmpDir,
+      queryFn: () => [
+        { id: 10, signal_type: 'FN_TWEET', handle: 'a', tweet_id: 't10', text: 'backfilled text', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:00:00Z' },
+        { id: 11, signal_type: 'FN_TWEET', handle: 'a2', tweet_id: 't11', text: 'mid text', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:01:30Z' },
+        { id: 12, signal_type: 'FN_TWEET', handle: 'a3', tweet_id: 't12', text: 'late text', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:03:00Z' },
+      ],
+    });
+    assert.equal(rSpread.burstFlagged, 0);
+
+    // 3. Updating only created_at on id=10 is detected and persisted
+    const rTsUpdate = syncRemoteSamples({
+      evalDir: tmpDir,
+      queryFn: () => [
+        { id: 10, signal_type: 'FN_TWEET', handle: 'a', tweet_id: 't10', text: 'backfilled text', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:00:15Z' },
+        { id: 11, signal_type: 'FN_TWEET', handle: 'a2', tweet_id: 't11', text: 'mid text', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:01:30Z' },
+        { id: 12, signal_type: 'FN_TWEET', handle: 'a3', tweet_id: 't12', text: 'late text', quoted_text: '', client_id: 'ext-111', created_at: '2026-12-30T10:03:00Z' },
+      ],
+    });
+    assert.equal(rTsUpdate.updated, 1);
+
+    // 4. True cross-batch burst (<= 2 min span) + conflict on t20 + idempotent rerun
+    const rowsBatch2 = [
+      { id: 20, signal_type: 'FN_TWEET', handle: 'b', tweet_id: 't20', text: 'first text', quoted_text: '', client_id: 'ext-aaa', created_at: '2026-12-30T10:05:00Z' },
+      { id: 21, signal_type: 'FN_TWEET', handle: 'c', tweet_id: 't21', text: 'second text', quoted_text: '', client_id: 'ext-aaa', created_at: '2026-12-30T10:05:30Z' },
+    ];
+    syncRemoteSamples({ evalDir: tmpDir, queryFn: () => rowsBatch2 });
+    syncRemoteSamples({ evalDir: tmpDir, queryFn: () => rowsBatch2 });
+
+    const rowsBatch3 = [
+      { id: 20, signal_type: 'FN_TWEET', handle: 'b', tweet_id: 't20', text: 'updated in-place text', quoted_text: '', client_id: 'ext-aaa', created_at: '2026-12-30T10:05:00Z' },
+      { id: 21, signal_type: 'FN_TWEET', handle: 'c', tweet_id: 't21', text: 'second text', quoted_text: '', client_id: 'ext-aaa', created_at: '2026-12-30T10:05:30Z' },
+      { id: 22, signal_type: 'FN_TWEET', handle: 'd', tweet_id: 't22', text: 'third burst text', quoted_text: '', client_id: 'ext-aaa', created_at: '2026-12-30T10:06:00Z' },
+      { id: 23, signal_type: 'FP_TWEET', handle: 'b', tweet_id: 't20', text: 'appeal on t20', quoted_text: '', client_id: 'ext-9abde4cf-main', created_at: '2026-12-30T10:07:00Z' },
+    ];
+    const r3 = syncRemoteSamples({ evalDir: tmpDir, queryFn: () => rowsBatch3 });
+    assert.equal(r3.totalInbox, 7);
+    assert.equal(r3.updated, 2); // id=20 text+conflict updated, id=21 labelStatus updated to burst
+    assert.equal(r3.conflictCount, 2);
+    assert.equal(r3.burstFlagged, 2);
+
+    const inbox = fs
+      .readFileSync(path.join(tmpDir, 'inbox.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    assert.equal(inbox.find((x) => x.d1Id === 10).createdAt, '2026-12-30T10:00:15Z');
+    assert.equal(inbox.find((x) => x.d1Id === 20).input.text, 'updated in-place text');
+    assert.equal(inbox.find((x) => x.d1Id === 20).labelStatus, 'needs_review_conflict');
+    assert.equal(inbox.find((x) => x.d1Id === 23).labelStatus, 'needs_review_conflict');
+    assert.equal(inbox.find((x) => x.d1Id === 21).labelStatus, 'needs_review_burst');
+    assert.equal(inbox.find((x) => x.d1Id === 22).labelStatus, 'needs_review_burst');
+
+    // 5. Updating only pd_slop_prob persists and counts as updated; moving id=22 out of burst clears stale burst labels on id=21 even when id=21 is outside refresh window
+    const rUnburst = syncRemoteSamples({
+      evalDir: tmpDir,
+      refreshWindow: 1,
+      queryFn: () => [
+        { id: 22, signal_type: 'FN_TWEET', handle: 'd', tweet_id: 't22', text: 'third burst text', quoted_text: '', client_id: 'ext-aaa', created_at: '2026-12-30T10:15:00Z', pd_slop_prob: 0.4 },
+      ],
+    });
+    assert.equal(rUnburst.burstFlagged, 0);
+    assert.ok(rUnburst.updated >= 2);
+    const inboxAfter = fs
+      .readFileSync(path.join(tmpDir, 'inbox.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    assert.equal(inboxAfter.find((x) => x.d1Id === 21).labelStatus, 'needs_review_ext');
+    assert.equal(inboxAfter.find((x) => x.d1Id === 22).labelStatus, 'needs_review_ext');
+    assert.equal(inboxAfter.find((x) => x.d1Id === 22).pdSlopProb, 0.4);
+
+    // Updating only pd_slop_prob from 0.4 -> 0.55 triggers updated=1
+    const rProbOnly = syncRemoteSamples({
+      evalDir: tmpDir,
+      refreshWindow: 1,
+      queryFn: () => [
+        { id: 22, signal_type: 'FN_TWEET', handle: 'd', tweet_id: 't22', text: 'third burst text', quoted_text: '', client_id: 'ext-aaa', created_at: '2026-12-30T10:15:00Z', pd_slop_prob: 0.55 },
+      ],
+    });
+    assert.equal(rProbOnly.updated, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Low-score SLOP hits stay at L1 post scope without L2 escalation, 3-decimal rounding boundaries match thresholds, and legacy BYOK model migrates', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const vm = await import('node:vm');
+  const { AiVerifier } = await import('../../worker/src/aiVerifier.js');
+  const { FlywheelStore } = await import('../../worker/src/flywheelStore.js');
+  const { createSqliteD1Database } = await import('../src/d1Sqlite.js');
+
+  // 1. Legacy gemini-decision-1 migrates to gemini-decision-2 while custom model names are preserved
+  const sharedSrc = fs.readFileSync(path.resolve(process.cwd(), 'extension/src/shared.js'), 'utf8');
+  const sandbox = { globalThis: {} };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(sharedSrc, sandbox);
+  const shared = sandbox.AntiSlopShared;
+  assert.equal(shared.normalizeSettings({ aiModel: '' }).aiModel, 'gemini-decision-2');
+  assert.equal(shared.normalizeSettings({ aiModel: 'gemini-decision-1' }).aiModel, 'gemini-decision-2');
+  assert.equal(shared.normalizeSettings({ aiModel: 'custom-decision-x' }).aiModel, 'custom-decision-x');
+
+  // 2. Rounding boundary check (0.0996 -> 0.100 SLOP, 0.0994 -> 0.099 ALLOW for Blue-V; 0.4496 -> 0.450 SLOP, 0.4494 -> 0.449 ALLOW for standard)
+  const boundaryVerifier = new AiVerifier({
+    apiKey: 'test-key',
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          answers: {
+            p_0_slop: { type: 'noul', noul: 0.0996 },
+            p_1_slop: { type: 'noul', noul: 0.0994 },
+            p_2_slop: { type: 'noul', noul: 0.4496 },
+            p_3_slop: { type: 'noul', noul: 0.4494 },
+          },
+        }),
+        { status: 200 }
+      ),
+  });
+  const bRes = await boundaryVerifier.classifyTweetsBatch([
+    { tweetId: 'b0', handle: 'u0', text: 'r0', isReply: true, isVerified: true },
+    { tweetId: 'b1', handle: 'u1', text: 'r1', isReply: true, isVerified: true },
+    { tweetId: 'b2', handle: 'u2', text: 't2', isReply: false, isVerified: false },
+    { tweetId: 'b3', handle: 'u3', text: 't3', isReply: false, isVerified: false },
+  ]);
+  assert.equal(bRes[0].verdict, 'SLOP');
+  assert.equal(bRes[1].verdict, 'ALLOW');
+  assert.equal(bRes[2].verdict, 'SLOP');
+  assert.equal(bRes[3].verdict, 'ALLOW');
+
+  // 3. Three low-score (0.30) SLOP hits do NOT escalate to shared L2 blacklist, whereas three high-confidence (0.65) hits do
+  const db = createSqliteD1Database(':memory:');
+  const store = new FlywheelStore(db, { escalationThreshold: 3 });
+  try {
+    const lowEsc = await store.savePostDecisions([
+      { tweetId: '700001', handle: 'borderline_user', verdict: 'SLOP', slopProb: 0.35, source: 'ai_model' },
+      { tweetId: '700002', handle: 'borderline_user', verdict: 'SLOP', slopProb: 0.4, source: 'user_verified' },
+      { tweetId: '700003', handle: 'borderline_user', verdict: 'SLOP', slopProb: 0.48, source: 'user_verified' },
+    ]);
+    assert.deepEqual(lowEsc.escalatedHandles, []);
+
+    const highEsc = await store.savePostDecisions([
+      { tweetId: '700011', handle: 'spam_user', verdict: 'SLOP', slopProb: 0.65, source: 'ai_model' },
+      { tweetId: '700012', handle: 'spam_user', verdict: 'SLOP', slopProb: 0.72, source: 'ai_model' },
+      { tweetId: '700013', handle: 'spam_user', verdict: 'SLOP', slopProb: 0.81, source: 'ai_model' },
+    ]);
+    assert.deepEqual(highEsc.escalatedHandles, ['spam_user']);
+
+    // 4. Concurrent overwrite: earlier high-score (0.70) attributed to quoted_spammer overwritten by later low-score (0.30) attributed to outer_author must NOT carry 0.70 onto outer_author or escalate outer_author
+    await store.savePostDecisions([
+      { tweetId: '700021', handle: 'quoted_spammer', verdict: 'SLOP', slopProb: 0.7, source: 'ai_model' },
+      { tweetId: '700022', handle: 'quoted_spammer', verdict: 'SLOP', slopProb: 0.7, source: 'ai_model' },
+      { tweetId: '700023', handle: 'quoted_spammer', verdict: 'SLOP', slopProb: 0.7, source: 'ai_model' },
+    ]);
+    const overwriteEsc = await store.savePostDecisions([
+      { tweetId: '700021', handle: 'outer_author', verdict: 'SLOP', slopProb: 0.3, source: 'ai_model' },
+      { tweetId: '700022', handle: 'outer_author', verdict: 'SLOP', slopProb: 0.3, source: 'ai_model' },
+      { tweetId: '700023', handle: 'outer_author', verdict: 'SLOP', slopProb: 0.3, source: 'ai_model' },
+    ]);
+    assert.deepEqual(overwriteEsc.escalatedHandles, []);
+    const row21 = await db.prepare('SELECT handle, slop_prob FROM post_decisions WHERE tweet_id = ?').bind('700021').first();
+    assert.equal(row21.handle, 'outer_author');
+    assert.equal(row21.slop_prob, 0.3);
+  } finally {
+    db.close();
+  }
+});
+
+test('getStats reports unbiased 7-day observedSlopRate7d across blacklist, cache, and AI evaluations', async () => {
+  const { FlywheelStore } = await import('../../worker/src/flywheelStore.js');
+  const { createSqliteD1Database } = await import('../src/d1Sqlite.js');
+  const db = createSqliteD1Database(':memory:');
+  const store = new FlywheelStore(db, { statsCacheTtlMs: 0 });
+  try {
+    await store.recordClassifyMetrics({ totalItems: 20, blacklistSlop: 2, cacheSlop: 1, aiItems: 15, aiSlop: 1 });
+    await store.recordClassifyMetrics({ totalItems: 30, blacklistSlop: 1, cacheSlop: 0, aiItems: 25, aiSlop: 2 });
+    const stats = await store.getStats();
+    assert.equal(stats.observedSlopRate7d.totalItems, 50);
+    assert.equal(stats.observedSlopRate7d.totalSlop, 7);
+    assert.equal(stats.observedSlopRate7d.observedRate, 0.14);
+    assert.equal(stats.observedSlopRate7d.aiItems, 40);
+    assert.equal(stats.observedSlopRate7d.aiSlop, 3);
+    assert.equal(stats.observedSlopRate7d.aiRate, 0.075);
   } finally {
     db.close();
   }

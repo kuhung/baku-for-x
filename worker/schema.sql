@@ -217,3 +217,12 @@ CREATE TABLE IF NOT EXISTS contributor_tracking (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   coverage_start_day TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS classify_daily (
+  usage_day TEXT PRIMARY KEY,
+  total_items INTEGER NOT NULL DEFAULT 0,
+  blacklist_slop INTEGER NOT NULL DEFAULT 0,
+  cache_slop INTEGER NOT NULL DEFAULT 0,
+  ai_items INTEGER NOT NULL DEFAULT 0,
+  ai_slop INTEGER NOT NULL DEFAULT 0
+);

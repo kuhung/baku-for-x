@@ -18,6 +18,14 @@ const CONTRIBUTOR_SCHEMA = [
     id INTEGER PRIMARY KEY CHECK (id = 1),
     coverage_start_day TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS classify_daily (
+    usage_day TEXT PRIMARY KEY,
+    total_items INTEGER NOT NULL DEFAULT 0,
+    blacklist_slop INTEGER NOT NULL DEFAULT 0,
+    cache_slop INTEGER NOT NULL DEFAULT 0,
+    ai_items INTEGER NOT NULL DEFAULT 0,
+    ai_slop INTEGER NOT NULL DEFAULT 0
+  )`,
 ];
 
 const SCHEMA_STATEMENTS = [
@@ -647,7 +655,17 @@ export class FlywheelStore {
     if (existing && Number(existing.active) === 1) return false;
 
     const slopRow = await this.db
-      .prepare(`SELECT COUNT(*) AS cnt FROM post_decisions WHERE handle = ? AND verdict = 'SLOP'`)
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM post_decisions
+         WHERE handle = ?
+           AND verdict = 'SLOP'
+           AND (
+             source = 'quorum'
+             OR slop_prob IS NULL
+             OR slop_prob >= 0.55
+           )`
+      )
       .bind(norm)
       .first();
     const slopPostCount = Number(slopRow?.cnt || 0);
@@ -701,7 +719,7 @@ export class FlywheelStore {
                handle = COALESCE(NULLIF(excluded.handle, ''), post_decisions.handle),
                verdict = excluded.verdict,
                confidence = excluded.confidence,
-               slop_prob = COALESCE(post_decisions.slop_prob, excluded.slop_prob),
+               slop_prob = COALESCE(excluded.slop_prob, post_decisions.slop_prob),
                source = excluded.source,
                reason = excluded.reason,
                text_excerpt = COALESCE(NULLIF(post_decisions.text_excerpt, ''), excluded.text_excerpt),
@@ -978,6 +996,70 @@ export class FlywheelStore {
     }
   }
 
+  async recordClassifyMetrics(
+    { totalItems = 0, blacklistSlop = 0, cacheSlop = 0, aiItems = 0, aiSlop = 0 } = {},
+    receivedAt = Date.now()
+  ) {
+    if (totalItems <= 0) return;
+    await this._ensureContributorSchema();
+    const usageDay = shanghaiDay(receivedAt);
+    const oldestDay = shanghaiDay(Date.now(), -30);
+    await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT INTO classify_daily (usage_day, total_items, blacklist_slop, cache_slop, ai_items, ai_slop)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(usage_day) DO UPDATE SET
+             total_items = total_items + excluded.total_items,
+             blacklist_slop = blacklist_slop + excluded.blacklist_slop,
+             cache_slop = cache_slop + excluded.cache_slop,
+             ai_items = ai_items + excluded.ai_items,
+             ai_slop = ai_slop + excluded.ai_slop`
+        )
+        .bind(usageDay, totalItems, blacklistSlop, cacheSlop, aiItems, aiSlop),
+      this.db.prepare('DELETE FROM classify_daily WHERE usage_day < ?').bind(oldestDay),
+    ]);
+  }
+
+  async _getObservedSlopRate7d(now, today) {
+    try {
+      await this._ensureContributorSchema();
+      const startDay = shanghaiDay(now, -(CONTRIBUTOR_WINDOW_DAYS - 1));
+      const row = await this.db
+        .prepare(
+          `SELECT
+             COALESCE(SUM(total_items), 0) AS totalItems,
+             COALESCE(SUM(blacklist_slop), 0) AS blacklistSlop,
+             COALESCE(SUM(cache_slop), 0) AS cacheSlop,
+             COALESCE(SUM(ai_items), 0) AS aiItems,
+             COALESCE(SUM(ai_slop), 0) AS aiSlop
+           FROM classify_daily
+           WHERE usage_day >= ? AND usage_day <= ?`
+        )
+        .bind(startDay, today)
+        .first();
+      const totalItems = Number(row?.totalItems || 0);
+      const blacklistSlop = Number(row?.blacklistSlop || 0);
+      const cacheSlop = Number(row?.cacheSlop || 0);
+      const aiItems = Number(row?.aiItems || 0);
+      const aiSlop = Number(row?.aiSlop || 0);
+      const totalSlop = blacklistSlop + cacheSlop + aiSlop;
+      return {
+        windowDays: CONTRIBUTOR_WINDOW_DAYS,
+        totalItems,
+        totalSlop,
+        observedRate: totalItems > 0 ? Number((totalSlop / totalItems).toFixed(4)) : null,
+        aiItems,
+        aiSlop,
+        aiRate: aiItems > 0 ? Number((aiSlop / aiItems).toFixed(4)) : null,
+        blacklistSlop,
+        cacheSlop,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async getStats() {
     await this.ensureSchema();
     const now = Date.now();
@@ -993,14 +1075,16 @@ export class FlywheelStore {
       return { ...this._statsCache.data };
     }
 
-    const [counters, usageRow, contributors] = await Promise.all([
+    const [counters, usageRow, contributors, observedSlopRate7d] = await Promise.all([
       this._readCounterRow(),
       this.db.prepare('SELECT call_count, item_count FROM ai_usage_daily WHERE usage_day = ?').bind(today).first(),
       this._getContributors(now, contributorDay),
+      this._getObservedSlopRate7d(now, contributorDay),
     ]);
 
     const result = {
       contributors,
+      observedSlopRate7d,
       blacklistCount: Number(counters.active_blacklist_count || 0),
       blacklistVersion: Number(counters.blacklist_version || 0),
       slopPostCount: Number(counters.slop_post_count || 0),

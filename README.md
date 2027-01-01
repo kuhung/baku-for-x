@@ -40,7 +40,7 @@
 
 蓝 V 收益开放后，X 评论区涌入大量逐利型 AI 回复。这类内容贴着原帖主题「随声附和、信息增量为零」，传统关键词屏蔽难以覆盖，逐个点开主页拉黑又成本太高。
 
-静貘按**精确率优先于召回率**原则设计，核心判别由 **Google Gemini Decisions**（[`gemini-decision-1`](worker/src/aiVerifier.js)）完成，采用纯单步决策接口（无 Embedding 向量检索环节，零冗余文本输出）：
+静貘核心判别由 **Google Gemini Decisions**（[`gemini-decision-2`](worker/src/aiVerifier.js)）完成，采用纯单步决策接口（无 Embedding 向量检索环节，零冗余文本输出）：
 
 <p align="center">
   <img src="docs/assets/baku-architecture.png" width="760" alt="静貘 Baku 四层过滤与反馈飞轮架构图" />
@@ -48,11 +48,19 @@
 
 1. **本地 O(1) 快车道（[`extension/src/content.js`](extension/src/content.js) · [`shared.js`](extension/src/shared.js)）**：在 `document_start` 同步挂载，隔离详情页「发现更多」推荐流；命中小白名单、同步黑名单或单条记录的帖子零请求直接处理，仅把未命中且处于扫描范围内的推文（默认评论区与引用）按最多 25 条分批上送。
 2. **边缘缓存与配额防护（[`worker/src/app.js`](worker/src/app.js) · [`flywheelStore.js`](worker/src/flywheelStore.js)）**：Cloudflare Worker 先批量核验共享 L2 黑名单（覆盖作者、转帖与引用账号）与 D1 L1 `post_decisions` 缓存（上限 20,000 条，90 天自动清理文本摘要），未命中推文再受加盐 SHA-256 IP 限流与日配额保护进入模型判别。
-3. **上下文决策与防连坐（[`worker/src/aiVerifier.js`](worker/src/aiVerifier.js)）**：同评论区只提取一次 `SharedParentPost` 主帖摘要，结合正文、引用与蓝 V 标识向 `gemini-decision-1` 发起概率评分（`noul`）与归因选择（`choice`）：
-   - **判别为 Slop 的三类基准（`true_description`）**：① AI 写作与评论套话（假认同加升华、总分攻略模板、破折号金句、机翻夸大）；② 先共情再推销的软广与惊叹号导流；③ 蓝 V 互关养号与无意义套话。
-   - **保护为活人的底线（`false_description`）**：简短口语反应、随手点赞附和、日常吐槽与粗口、社区玩梗、直接反驳提问、艾特 `@grok` 等功能召唤、一手排障记录与正常公告。
-   - **门槛与归因**：评论区门槛 `p >= 0.50`、时间线 `p >= 0.55`；引用帖额外区分 `OUTER` 与 `QUOTED_ONLY`，防止转引水帖吐槽的正常账号被误标。
-4. **单条先行与飞轮校准（`POST /api/v1/signal`）**：同一账号在 `post_decisions` 净命中 3 条水帖，或经多人举报并通过账号级 3 项指标复核（`is_slop_account` + `severity >= 2.0`）后才升级至公共黑名单；任一用户点击「放行」或「信任」会立即恢复展示，并把自动升级的账号降回单条级、沉淀纠错样本用于校准提示词。
+3. **上下文决策与防连坐（[`worker/src/aiVerifier.js`](worker/src/aiVerifier.js)）**：同评论区只提取一次 `SharedParentPost` 主帖摘要，结合正文、引用与蓝 V 标识向 `gemini-decision-2` 发起概率评分（`noul`）与归因选择（`choice`）：
+   - **判别为 Slop 的三类基准（`true_description`）**：① AI 写作与高仿内行评论腔（假认同加升华、教科书式对比拆解、分号排比资讯摘要、攻略模板、破折号金句、刻意互动追问、机翻夸大）；② 先共情再推销的软广与惊叹号导流；③ 蓝 V 互关养号与无意义套话。
+   - **保护为活人的底线（`false_description`）**：简短口语反应、直白技术答复、凝练的单句观点或吐槽、日常粗口与社区玩梗、直接反驳提问、艾特 `@grok` 等功能召唤、一手排障记录、专业术语论述与正常游戏/直播/产品公告。
+   - **门槛与归因**：采用单一统一门槛 `effectiveProb >= 0.45`，对蓝 V 账号施加 `+0.35` 先验加权（等价于蓝 V 原始分 `>= 0.10` 即触发拦截，普通用户需 `>= 0.45`，同时落库与 L2 账号升级仍基于原始模型分）；引用帖额外区分 `OUTER` 与 `QUOTED_ONLY`，防止转引水帖吐槽的正常账号被误标；模型缺失判定字段时严格回退为 `ai_fallback_allow` 计入异常。
+4. **单条先行与飞轮校准（`POST /api/v1/signal`）**：同一账号在 `post_decisions` 净命中 3 条水帖，或经多人举报并通过账号级 3 项指标复核（`is_slop_account` + `severity >= 2.0`）后才升级至公共黑名单；任一用户点击「放行」或「信任」会立即恢复展示，并把自动升级的账号降回单条级、沉淀纠错样本用于离线迭代。
+
+### 数据迭代与离线验证闭环
+
+为避免「线上盲改提示词导致历史退化」或「被单一用户噪声带偏」，静貘沉淀了一套可复现的离线验证流水线：
+
+1. **幂等增量拉取与噪声隔离（[`server/src/syncSamples.js`](server/src/syncSamples.js) · `npm run sync:samples`）**：按游标从 D1 `flywheel_samples` 增量拉取纠错样本并原子落盘，回溯刷新原地更新字段；同帖同时存在举报与申诉时保留冲突供人工复核；对外部客户端 2 分钟滑动窗口内的整串连吞自动打标隔离，避免正常技术讨论污染训练集。
+2. **防泄漏分集评测（[`server/src/eval.js`](server/src/eval.js) · `npm run eval:suite`）**：按时间先后与「账号 + 讨论串零重叠」切分只读历史基线（`baseline-v1`）、开发调优集（`dev`）与未来未见盲测集（`holdout`），默认仅对人工复核标签（`verified`）计分；`--verify` 在缺凭据、空分集或模型缺失判定时严格非零退出，0 分母指标显式输出 `N/A`。
+3. **真实底噪抽检与阈值取舍**：边界争端集的误杀率不能直接代表时间线真实体验，每次模型或阈值变更均同步抽检线上 `decision_logs` 真实普通放行回复，校验普通帖底噪误杀率，再结合对高召回与低误杀的实际容忍度确定模型与阈值档位。
 
 > 更多上线实测数据与思路复盘见作者文章：[《一个 AI Slop 过滤器的复盘回顾：Baku for X AI slop》](https://kuhung.me/posts/a-review-for-ai-slop-baku/)。
 

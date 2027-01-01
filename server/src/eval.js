@@ -235,7 +235,11 @@ function loadAnnotationsMap(annotationsPath) {
   return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
 }
 
-function loadDatasetSamples(datasetPath, annotationsPath = '') {
+export function loadDatasetSamples(
+  datasetPath,
+  annotationsPath = '',
+  { includeUnverified = false, includeCandidates = false, repliesOnly = false } = {}
+) {
   const resolved = path.resolve(process.cwd(), datasetPath);
   const raw = fs.readFileSync(resolved, 'utf8').trim();
   const rows = raw.startsWith('[')
@@ -249,10 +253,31 @@ function loadDatasetSamples(datasetPath, annotationsPath = '') {
   const annMap = loadAnnotationsMap(annotationsPath);
   const samples = [];
   let skipped = 0;
+  let heldOutUnverified = 0;
 
   for (const row of rows) {
     const caseId = row.caseId || row.sampleId || '';
+    const hasAnnotation = Boolean(annMap && caseId && annMap[caseId]);
+    const labelStatus = String(row.labelStatus || '');
+
+    if (!hasAnnotation) {
+      const isVerified = labelStatus === 'verified';
+      const isCandidate = labelStatus === 'main_feedback' || labelStatus === 'ext_appeal';
+      if (!isVerified && !(includeCandidates && isCandidate) && !includeUnverified) {
+        heldOutUnverified += 1;
+        continue;
+      }
+      if (!includeUnverified && (!labelStatus || labelStatus.startsWith('needs_review'))) {
+        heldOutUnverified += 1;
+        continue;
+      }
+    }
+
     const inp = row.input && typeof row.input === 'object' ? row.input : row;
+    if (repliesOnly && !inp.isReply) {
+      skipped += 1;
+      continue;
+    }
     const rawText = String(inp.text || '').trim();
     const isAccountPlaceholder =
       (!rawText && !inp.quotedText) ||
@@ -306,6 +331,7 @@ function loadDatasetSamples(datasetPath, annotationsPath = '') {
     remoteSummary: null,
     samples,
     skipped,
+    heldOutUnverified,
   };
 }
 
@@ -399,11 +425,12 @@ export async function evaluateWithVerifier(samples, aiVerifier) {
   }
 
   const evaluated = tp + fp + tn + fn;
-  const accuracy = evaluated > 0 ? (tp + tn) / evaluated : 0;
-  const precision = tp + fp > 0 ? tp / (tp + fp) : 1;
-  const recall = tp + fn > 0 ? tp / (tp + fn) : 1;
-  const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
-  const fpRate = fp + tn > 0 ? fp / (fp + tn) : 0;
+  const accuracy = evaluated > 0 ? Number(((tp + tn) / evaluated).toFixed(3)) : null;
+  const precision = tp + fp > 0 ? Number((tp / (tp + fp)).toFixed(3)) : null;
+  const recall = tp + fn > 0 ? Number((tp / (tp + fn)).toFixed(3)) : null;
+  const f1Denom = 2 * tp + fp + fn;
+  const f1 = f1Denom > 0 ? Number(((2 * tp) / f1Denom).toFixed(3)) : null;
+  const fpRate = fp + tn > 0 ? Number((fp / (fp + tn)).toFixed(3)) : null;
 
   return {
     total: samples.length,
@@ -413,20 +440,24 @@ export async function evaluateWithVerifier(samples, aiVerifier) {
     fp,
     tn,
     fn,
-    accuracy: Number(accuracy.toFixed(3)),
-    precision: Number(precision.toFixed(3)),
-    recall: Number(recall.toFixed(3)),
-    f1: Number(f1.toFixed(3)),
-    fpRate: Number(fpRate.toFixed(3)),
+    accuracy,
+    precision,
+    recall,
+    f1,
+    fpRate,
     mismatches,
   };
+}
+
+function fmtPct(val) {
+  return typeof val === 'number' && Number.isFinite(val) ? `${(val * 100).toFixed(1)}%` : 'N/A';
 }
 
 function printEvalReport(label, report) {
   console.log(`\n[${label}] Evaluated=${report.evaluated}/${report.total}  Failures=${report.failures}`);
   console.log(`Metrics      : TP=${report.tp}  FP=${report.fp}  TN=${report.tn}  FN=${report.fn}`);
   console.log(
-    `Scores       : Acc=${(report.accuracy * 100).toFixed(1)}%  Precision=${(report.precision * 100).toFixed(1)}%  Recall=${(report.recall * 100).toFixed(1)}%  F1=${(report.f1 * 100).toFixed(1)}%  FP_Rate=${(report.fpRate * 100).toFixed(1)}%`
+    `Scores       : Acc=${fmtPct(report.accuracy)}  Precision=${fmtPct(report.precision)}  Recall=${fmtPct(report.recall)}  F1=${fmtPct(report.f1)}  FP_Rate=${fmtPct(report.fpRate)}`
   );
   if (report.mismatches.length > 0) {
     console.log('Mismatches:');
@@ -442,6 +473,10 @@ if (isMain) {
   const isRemote = process.argv.includes('--remote');
   const showLogs = process.argv.includes('--logs');
   const shouldVerify = process.argv.includes('--verify');
+  const includeCandidates = process.argv.includes('--include-candidates');
+  const includeUnverified = process.argv.includes('--include-unverified');
+  const repliesOnly = process.argv.includes('--replies-only');
+  const suiteDir = getArgValue('--suite');
   const datasetPath = getArgValue('--dataset');
   const annotationsPath = getArgValue('--annotations');
   const splitDate = getArgValue('--split-date');
@@ -456,9 +491,60 @@ if (isMain) {
     process.exit(0);
   }
 
+  if (suiteDir) {
+    const resolvedSuite = path.resolve(process.cwd(), suiteDir);
+    const splitFiles = fs
+      .readdirSync(resolvedSuite)
+      .filter((f) => f.endsWith('.jsonl') && !f.startsWith('inbox'))
+      .sort();
+    const aiVerifier = createAiVerifierFromEnv(process.env);
+    if (shouldVerify && !aiVerifier.isConfigured()) {
+      console.error('[eval] Error: --verify requires GEMINI_API_KEY or AI_API_KEY.');
+      process.exit(1);
+    }
+    const runModel = aiVerifier.isConfigured() && (shouldVerify || Boolean(process.env.GEMINI_API_KEY || process.env.AI_API_KEY));
+
+    console.log('=== Anti-Slop Multi-Split Eval Suite ===');
+    console.log(
+      `Suite Dir    : ${resolvedSuite}${repliesOnly ? ' (replies-only)' : ''}${includeCandidates ? ' (+candidates)' : ''}${includeUnverified ? ' (+unverified)' : ''}`
+    );
+    if (runModel) console.log(`Model Eval   : ${aiVerifier.provider} (${aiVerifier.model})`);
+
+    let hasFailure = false;
+    if (runModel && splitFiles.length === 0) {
+      console.error(`[eval] Error: suite directory "${resolvedSuite}" contains 0 split files.`);
+      process.exit(1);
+    }
+    for (const file of splitFiles) {
+      const label = file.replace(/\.jsonl$/, '');
+      const loadedSplit = loadDatasetSamples(path.join(resolvedSuite, file), '', {
+        includeCandidates,
+        includeUnverified,
+        repliesOnly,
+      });
+      const sum = summarizeSamples(loadedSplit.samples);
+      console.log(
+        `\n--- ${label} --- active=${sum.total} (SLOP=${sum.byType.FN_TWEET}, ALLOW=${sum.byType.FP_TWEET}, heldOut=${loadedSplit.heldOutUnverified || 0})`
+      );
+      if (runModel) {
+        if (loadedSplit.samples.length === 0) {
+          console.error(`[eval] Error: split "${label}" has 0 active samples to verify.`);
+          hasFailure = true;
+          continue;
+        }
+        const rep = await evaluateWithVerifier(loadedSplit.samples, aiVerifier);
+        printEvalReport(label, rep);
+        if (rep.failures > 0 || rep.evaluated < rep.total) {
+          hasFailure = true;
+        }
+      }
+    }
+    process.exit(hasFailure ? 1 : 0);
+  }
+
   let loaded;
   if (datasetPath) {
-    loaded = loadDatasetSamples(datasetPath, annotationsPath);
+    loaded = loadDatasetSamples(datasetPath, annotationsPath, { includeCandidates, includeUnverified, repliesOnly });
   } else {
     loaded = isRemote ? await loadRemoteSamples() : await loadLocalSamples(targetDb);
   }
@@ -501,16 +587,40 @@ if (isMain) {
   }
 
   const aiVerifier = createAiVerifierFromEnv(process.env);
+  if (shouldVerify && !aiVerifier.isConfigured()) {
+    console.error('\n[eval] Error: --verify requires GEMINI_API_KEY or AI_API_KEY.');
+    process.exit(1);
+  }
   if (aiVerifier.isConfigured() && (shouldVerify || Boolean(process.env.GEMINI_API_KEY || process.env.AI_API_KEY))) {
     console.log(`\nModel Eval   : ${aiVerifier.provider} (${aiVerifier.model})`);
+    let hasFailure = false;
     if (splitDate && inSample && outSample) {
-      if (inSample.length > 0) printEvalReport('In-Sample', await evaluateWithVerifier(inSample, aiVerifier));
-      if (outSample.length > 0) printEvalReport('Out-of-Sample', await evaluateWithVerifier(outSample, aiVerifier));
+      if (inSample.length === 0) {
+        console.error('[eval] Error: In-Sample split has 0 samples to evaluate.');
+        hasFailure = true;
+      } else {
+        const rep = await evaluateWithVerifier(inSample, aiVerifier);
+        printEvalReport('In-Sample', rep);
+        if (rep.failures > 0 || rep.evaluated < rep.total) hasFailure = true;
+      }
+      if (outSample.length === 0) {
+        console.error('[eval] Error: Out-of-Sample split has 0 samples to evaluate.');
+        hasFailure = true;
+      } else {
+        const rep = await evaluateWithVerifier(outSample, aiVerifier);
+        printEvalReport('Out-of-Sample', rep);
+        if (rep.failures > 0 || rep.evaluated < rep.total) hasFailure = true;
+      }
     } else {
       const evalTargets = datasetPath ? samples : samples.slice(0, 50);
-      printEvalReport('All', await evaluateWithVerifier(evalTargets, aiVerifier));
+      if (evalTargets.length === 0) {
+        console.error('[eval] Error: 0 samples available to evaluate.');
+        process.exit(1);
+      }
+      const rep = await evaluateWithVerifier(evalTargets, aiVerifier);
+      printEvalReport('All', rep);
+      if (rep.failures > 0 || rep.evaluated < rep.total) hasFailure = true;
     }
-  } else if (shouldVerify) {
-    console.log('\n[eval] Skipped model replay: configure GEMINI_API_KEY to run AI replay.');
+    if (hasFailure) process.exit(1);
   }
 }

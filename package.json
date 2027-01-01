@@ -17,6 +17,8 @@
     "dev": "node --watch server/src/index.js",
     "test": "node --test server/test/*.test.js worker/test/*.test.js extension/test/*.test.js",
     "eval": "node server/src/eval.js",
+    "eval:suite": "node server/src/eval.js --suite server/data/eval-sets",
+    "sync:samples": "node server/src/syncSamples.js",
     "logs": "node server/src/eval.js --remote --logs",
     "pack": "node scripts/pack.mjs",
     "media:prepare": "node scripts/prepare-media.mjs",
