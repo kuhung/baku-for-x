@@ -1,141 +1,175 @@
 <div align="center">
 
+<img src="docs/assets/baku-icon.png" width="84" alt="Baku for X Slop icon" />
+
 # Baku for X Slop (静貘 · Baku)
 
-**Silently hide AI template replies, copy-paste engagement bait, and promotional spam across X (Twitter) replies and timelines — zero-config out of the box, open-source under MIT.**
+**Baku is a Chrome and Edge extension that quietly hides AI template replies, slop, and promo bait across X timelines and replies. Install and open x.com, MIT open source.**
 
-[中文](README.md) | [English](README_EN.md)
+Open a thread on X and the top replies are often blue-checked AI templates: "Deeply agree!", "Incredible insight!", and "Reply '1' for my playbook." Useful replies get pushed down. Baku hides these templated replies automatically so you can read real conversations.
+
+[简体中文](README.md) | English
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad)
 [![Microsoft Edge](https://img.shields.io/badge/Edge%20Add--ons-Install-0078D7?logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje)
-[![Website: baku.kuhung.me](https://img.shields.io/badge/Website-baku.kuhung.me-10b981)](https://baku.kuhung.me/)
+[![Website: baku.kuhung.me](https://img.shields.io/badge/Website-baku.kuhung.me-1D63DC)](https://baku.kuhung.me/)
+[![Version: v0.2.5.2](https://img.shields.io/badge/Version-v0.2.5.2-111418)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+[Quick Install](#quick-install) · [Visual Preview](#visual-preview) · [Everyday Use](#everyday-use) · [Why Now](#why-now) · [Live Observations](#live-observations--data-reviews) · [Privacy & Modes](#privacy--three-ways-to-run) · [For Developers](#for-developers)
+
 </div>
-
-<p align="center">
-  <img src="docs/assets/store/01-x-before-after.png" width="720" alt="Before and after comparison of Baku for X Slop filtering X replies" />
-</p>
-
-<p align="center">
-  <sub>Rendered directly from extension source with demo data: matched slop replies are hidden silently by default, updating only the borderless counter and nose-star cue on the toolbar icon.</sub>
-</p>
-
-> **UI Language Note**: The extension popup, dashboard, and store UI currently ship in Simplified Chinese (`zh_CN`) and Traditional Chinese (`zh_TW`).
 
 ---
 
 ## Quick Install
 
-After installing, open `https://x.com` to start filtering automatically with the default shared flywheel service (no account registration required).
+Install the extension and open `https://x.com`. It connects to the shared service out of the box and checks reply threads and quote posts first, with no account or API key required.
 
-| Platform / Method | Details | Link |
+| Option | Details | Link |
 |---|---|---|
-| **Chrome Web Store (Recommended)** | One-click install with default shared blacklist sync and real-time classification | [**Install on Chrome →**](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad) |
-| **Microsoft Edge Add-ons (Recommended)** | One-click install for Edge / Chromium desktop browsers | [**Install on Edge →**](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje) |
-| **Official Site & Interactive Demo** | Product walkthrough, five-stage progression, and FAQ | [**Visit baku.kuhung.me →**](https://baku.kuhung.me/) |
-| **Load Unpacked from Source** | Clone the repo and load `extension/` via `chrome://extensions/` | [Jump to instructions](#load-unpacked-from-source) |
+| **Chrome Web Store (Recommended)** | Install from the Chrome Web Store and open `x.com` | [**Install on Chrome →**](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad) |
+| **Microsoft Edge Add-ons (Recommended)** | Install from Edge Add-ons for Edge and Chromium desktop browsers | [**Install on Edge →**](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje) |
+| **Official Site Demo** | Try an interactive X reply filtering demo in your browser first | [**Visit baku.kuhung.me →**](https://baku.kuhung.me/) |
+| **Load Unpacked from Source** | Audit the code or test local changes | [View setup steps](#load-unpacked-from-source) |
 
----
-
-## Design Philosophy & Architecture
-
-After X opened creator revenue sharing, replies flooded with engagement-farming AI comments that echo the parent post with zero new information. Keyword blocklists miss paraphrased templates, and manually opening profiles to block takes too much effort.
-
-Baku's core classifier is powered by **Google Gemini Decisions** ([`gemini-decision-2`](worker/src/aiVerifier.js)) with zero output tokens and no embedding-model retrieval step:
-
-<p align="center">
-  <img src="docs/assets/baku-architecture.png" width="760" alt="Baku four-tier filtering and flywheel architecture diagram" />
-</p>
-
-1. **Local O(1) Fast-Path ([`extension/src/content.js`](extension/src/content.js) · [`shared.js`](extension/src/shared.js))**: Mounts at `document_start`, isolates X's "Discover more" recommendation feed, and resolves local allow/block lists with zero network requests. Only unseen posts inside the active scan scope (replies and quote posts by default) are batched up to 25 items per request.
-2. **Edge Cache & Abuse Protection ([`worker/src/app.js`](worker/src/app.js) · [`flywheelStore.js`](worker/src/flywheelStore.js))**: The Cloudflare Worker checks the shared L2 account `blacklist` (author, retweeter, and quoted handles) and D1 L1 `post_decisions` cache (20,000-row cap with 90-day excerpt pruning), then applies salted SHA-256 IP rate limits and daily quotas before invoking AI inference.
-3. **Context-Aware Decision Scoring ([`worker/src/aiVerifier.js`](worker/src/aiVerifier.js))**: Deduplicates `SharedParentPost` context once per thread and sends structured criteria to `gemini-decision-2`:
-   - **Slop criteria (`true_description`)**: (1) AI reply and pseudo-expert cadences (fake agreement + elevation, textbook contrast breakdowns, semicolon-structured news summaries, guide templates, em-dash punchlines, artificial follow-up hooks, machine-translated hype); (2) soft-ad pitches and clickbait funnels; (3) mutual-follow / account-farming noise.
-   - **Human speech safeguard (`false_description`)**: Short colloquial reactions, direct technical answers, crisp one-sentence opinions or banter, everyday profanity, community memes, blunt rebuttals or questions, `@grok` utility summons, raw first-hand debugging notes, domain-specific academic threads, and normal game/stream/product announcements.
-   - **Thresholds & quote attribution**: Uses a single unified threshold `effectiveProb >= 0.45` with a `+0.35` prior score boost for Blue-verified (`VerifiedBlue`) accounts (equivalent to triggering Blue-verified posts at raw `p >= 0.10` while keeping standard unverified users at `p >= 0.45`, with raw `slopProb` preserved for storage and L2 escalation). Quote posts run an extra `choice` check (`OUTER` vs `QUOTED_ONLY`) so humans quoting slop to critique it stay unaffected; missing model decision fields fail open as `ai_fallback_allow` instead of silently counting as clean.
-4. **Post-First Escalation & Appeal Calibration (`POST /api/v1/signal`)**: An account escalates to the shared L2 blacklist only after 3 net `SLOP` posts or multi-user quorum plus 3-metric Gemini Decisions account review (`is_slop_account` + `severity >= 2.0`). Any single user **Allow** or **Trust** action restores visibility immediately, demotes auto-escalated accounts back to post-level filtering, and feeds calibration samples back into `flywheel_samples`.
-
-### Data Iteration & Offline Verification Loop
-
-To prevent prompt regressions and noisy-user overfitting, Baku uses a reproducible offline evaluation pipeline:
-
-1. **Idempotent Incremental Sync & Noise Isolation ([`server/src/syncSamples.js`](server/src/syncSamples.js) · `npm run sync:samples`)**: Pulls new `flywheel_samples` from D1 with cursor tracking, atomic writes, and an in-place update refresh window; preserves conflicting report/appeal pairs on the same tweet for human review; isolates external-client burst-hiding sessions via a strict 2-minute sliding window.
-2. **Anti-Leakage Split Evaluation ([`server/src/eval.js`](server/src/eval.js) · `npm run eval:suite`)**: Organizes datasets chronologically with zero handle/thread overlap across a read-only regression baseline (`baseline-v1`), tuning set (`dev`), and future unseen holdout (`holdout`). Official scoring accepts `verified` labels only, exits non-zero on missing credentials/empty splits/missing model answers, and reports `N/A` for zero-denominator metrics.
-3. **Real-World Base-Rate Check & Threshold Trade-off**: Dispute sets over-represent hard boundary cases, so model and threshold changes are also checked against random recent `ALLOW` replies from production `decision_logs` to measure true timeline false-positive rate before choosing the recall/precision operating point.
-
-> Further production data and evaluation write-ups (Chinese):
-> - [Baku Launch Data Review (Part 1): ~18% AI Slop in X Replies, Mitigation & Tuning](https://kuhung.me/posts/baku-ai-slop-data-iteration/) (2027-01-01)
-> - [A review for AI slop filter: Baku for X AI slop](https://kuhung.me/posts/a-review-for-ai-slop-baku/) (2026-12-08)
-
----
-
-## Deployment Modes & Privacy at a Glance
-
-You can switch modes anytime in the dashboard under **Cloud & Model** (`云端与模型`). Everyday classification evaluates individual posts (`TWEET` scope) first, and only escalates an account to the shared blocklist after repeated hits or multi-user review.
-
-| Dimension | Shared Flywheel (Default) | Local-Only Mode | BYOK / Self-Hosted Worker |
-|---|---|---|---|
-| **Setup** | Zero-config out of the box | Disable shared flywheel in dashboard | Enter your own API key or Worker URL in dashboard |
-| **Filtering** | Local lists + shared cloud blacklist + real-time AI classification | Local block/allow lists + manual one-click hide | Local lists + your own model key or private Worker |
-| **Default Scan Scope** | Replies & quote posts only (toggleable to all timeline) | Local list matches & manual actions only | Replies & quote posts only (toggleable to all timeline) |
-| **Data & Privacy** | Sends only unseen post summaries within active scan scope; IP rate-limiting uses salted SHA-256 digests only | Sends zero tweets or signals externally | Sent only to your configured API endpoint or private Worker (key stays in browser) |
-| **Reversibility** | Restore via **Allow** (`放行`) or **Trust** (`信任`); silently calibrates shared lists | Instant local restore | Instant local restore |
-
-> **Local DOM display only**: Baku only hides or masks elements inside your active browser tab. Your X login session, following list, and native X mute/block lists are never touched.
-
----
-
-## Key Capabilities
-
-- **Silent hide or frosted mask**: Matched posts are hidden by default (`displayMode: 'hide'`). When 5 or more consecutive replies are hidden, a compact expandable notice stays inline so you can inspect them temporarily. You can also switch to a frosted mask (`mask`) and configure toolbar badge styles (`corner`, `count`, or `none`) in the dashboard.
-- **One-click hide and contextual controls**: Click the Baku icon injected into any tweet action bar to hide a single post with quick **Block `@author`** and **Undo** options. Right-click or Shift-click the icon for a full menu covering single-post hiding, author blocking, and repost/quote author blocking.
-- **Single-post allowlist vs. account trust**: Choose **Allow this post** (`放行此条`) to restore a single tweet without trusting the account, or choose **Trust account** (`信任账号`) to restore all posts from that author and add them to your local whitelist.
-- **Five-stage progress and JSON backup**: The popup uses a dark theme and tracks five stages as your local cumulative filtered count grows (`0` / `10` / `100` / `500` / `2,500`). Search recent captures by `@handle` or tweet text and import/export `baku-lists-*.json` backups.
-- **Fast-path hydration and Discover-more isolation**: The content script mounts at `document_start` to hide local list hits synchronously without extra network requests, and isolates X's "Discover more" recommendation feed on post detail pages to prevent false reply-context attribution.
-
-<details>
-<summary><strong>More Screenshots (One-Click Hide, Five Stages, Dashboard Audit & Cloud Settings)</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/store/02-one-click-eat-and-mask.png" width="720" alt="Manual one-click hide and frosted mask mode" />
-</p>
-<p align="center">
-  <img src="docs/assets/store/03-popup-and-stages.png" width="720" alt="Popup recent captures and five-stage progress" />
-</p>
-<p align="center">
-  <img src="docs/assets/store/04-dashboard-audit.png" width="720" alt="Dashboard search, audit, and allowlist controls" />
-</p>
-<p align="center">
-  <img src="docs/assets/store/05-privacy-and-modes.png" width="720" alt="Cloud and model settings in dashboard" />
-</p>
-
-</details>
-
----
-
-## Load Unpacked from Source
+<details id="load-unpacked-from-source">
+<summary><strong>Load Unpacked from Source (Chrome / Edge Developer Mode)</strong></summary>
 
 ```bash
 git clone https://github.com/kuhung/baku-for-x.git
 ```
 
 1. Open `chrome://extensions/` in Chrome (or `edge://extensions/` in Edge) and enable **Developer mode**.
-2. Click **Load unpacked** and select the `extension` directory in this repository.
+2. Click **Load unpacked** and select the [`extension/`](extension/) folder in this repository.
 3. Open `https://x.com`.
+
+</details>
 
 ---
 
-## Self-Hosted Backend (Cloudflare Worker)
+## Visual Preview
 
-`worker/` shares the exact same classification core as the local Node server and runs on a free Cloudflare account:
+<p align="center">
+  <img src="docs/assets/baku-x-before-after-light-en.png" width="780" alt="Before and after comparison of Baku filtering X replies" />
+</p>
+<p align="center">
+  <sub>X reply section before and after enabling Baku (demo data): AI template replies and promo bait hide automatically while human replies and the Baku action-bar icon remain in place.</sub>
+</p>
+
+The popup shows whether this page is being checked, paused, or running on local rules only, and lets you restore the latest 3 hidden replies right away. The dashboard lets you search hidden history, manage allow/block lists, and switch modes. *(The extension popup and dashboard currently ship in Simplified Chinese.)*
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="site/public/assets/popup-light-v025.png" alt="Baku popup showing page status and recent hidden replies" />
+      <br />
+      <sub><b>Popup</b>: check current page status and allow any of the latest 3 hidden replies</sub>
+    </td>
+    <td width="67%" align="center" valign="top">
+      <img src="site/public/assets/dashboard-light-v025.png" alt="Baku dashboard with searchable history and list controls" />
+      <br />
+      <sub><b>Dashboard</b>: search hidden history by handle or text, manage lists, and change settings</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Everyday Use
+
+| Situation on X | What Baku Does | What You See |
+|---|---|---|
+| **AI templates and promo links at the top** | Hides matched slop directly on the home feed and sparse replies; on thread detail pages, 5 or more consecutive hidden replies collapse into one expandable notice | Uninterrupted threads with an inline toggle if you want to check hidden replies |
+| **Want to inspect filtered replies inline** | Switch to mask mode in Dashboard Settings to keep the post's original height under a light cover labeled `已遮罩 · 点击查看` | The original post stays in place; click to expand or mark **Not Slop** |
+| **Spot a missed slop reply** | Click the Baku icon in any tweet action bar to hide that post with **Block `@author`** and **Undo** options; right-click or Shift-click opens the full menu | Clean up stray replies without leaving the thread, including repost or quoted authors |
+| **False positive on a real reply** | Click **Allow** in the popup or dashboard to restore just that post, or **Trust** to restore all posts from that account and add it to your local whitelist | Single-post appeals stay scoped to one tweet while keeping repeated slop filtered |
+| **Backup lists or adjust toolbar counter** | Import or export `baku-lists-*.json` backups in the dashboard, and choose whether the toolbar icon shows a number, badge, or icon only | Carry your local allow and block lists across browsers |
+
+---
+
+## Why Now
+
+After X introduced creator revenue sharing, reply sections filled with templated replies that paraphrase the parent post or tack on tool and referral links. Because they rarely repeat exact banned words, keyword mute lists miss them, while opening profiles to block manually keeps pulling you out of reading.
+
+Blocking whole accounts aggressively can also hide a real person over one offhand reply. Baku evaluates and hides matching posts one by one first, adds an account to the shared blocklist only after repeated hits or review by multiple people, and lets you restore any reply in one click.
+
+---
+
+## Live Observations & Data Reviews
+
+Across **15,022** live reply checks over 9 full days (`2026-12-23` to `2026-12-31`), combined with sampled re-checks of allowed replies, AI slop is estimated at **10%–18%** of X replies. Among missed December slop samples, **92.0% (81 / 88)** came from Blue-verified accounts.
+
+Before updating rules or score thresholds, changes are tested on time-split samples that were excluded from tuning, alongside sampled allowed replies, to check that normal human replies stay untouched.
+
+Full data methodology and threshold write-ups (Chinese):
+
+- [Baku Launch Data Review (Part 1): ~18% AI Slop in X Replies, Mitigation & Tuning](https://kuhung.me/posts/baku-ai-slop-data-iteration/) (2027-01-01)
+- [A review for AI slop filter: Baku for X AI slop](https://kuhung.me/posts/a-review-for-ai-slop-baku/) (2026-12-08)
+
+---
+
+## Privacy & Three Ways to Run
+
+Switch operating modes anytime in Dashboard **Settings**:
+
+| Item | Shared Service (Default) | Local-Only Mode | Your Own API Key / Self-Hosted Worker |
+|---|---|---|---|
+| **Setup** | Install and open `x.com`, no setup needed | Toggle off the shared service switch | Open advanced settings and enter your API key or Worker URL |
+| **What Runs** | Local lists + shared blocklist + cloud slop check | Local allow/block lists + manual one-click hide | Local lists + direct model calls or your private backend |
+| **Default Scope** | Replies and quote posts (switchable to full timeline) | Local list hits and manual hides | Replies and quote posts (switchable to full timeline) |
+| **Where Data Goes** | Sends only unseen post excerpts within active scan scope; the server stores a one-way IP fingerprint for rate limits, not the raw IP | Sends zero tweets or signals outside your browser | Sent only to your configured endpoint or Worker (keys stay in browser storage) |
+| **How to Undo** | Click **Allow** to restore immediately and refine shared lists | Instant local restore | Instant local restore |
+
+> **Active tab display only**: Baku only changes what you see in the current X tab. Your login, follows, and native X mute/block lists stay as they are. See the full [Privacy Policy](https://kuhung.me/baku-privacy/).
+
+---
+
+## For Developers
+
+<details>
+<summary><strong>How It Works & Timeline Stabilization Details</strong></summary>
+
+### Four-Step Pipeline
+
+```mermaid
+flowchart LR
+    A["1. Check local lists\nextension/src/content.js\nSync local allow/block match"] -->|"Unseen"| B["2. Check shared blocklist & cache\nworker/src/app.js\nReuse past decisions · rate limits"]
+    B -->|"Cache miss"| C["3. Cloud slop classification\nworker/src/aiVerifier.js\nRead parent post once · isolate quotes"]
+    C -->|"Post verdict"| D["4. Hide or mask on page\nSilent hide / optional cover\nAllow & hide signals update lists"]
+```
+
+1. **Local lists first ([`extension/src/content.js`](extension/src/content.js) · [`shared.js`](extension/src/shared.js))**: Mounts at `document_start` so posts already on your allow/block list or session cache are handled immediately with zero server requests, while isolating X's "Discover more" recommendation feed on status pages from reply context.
+2. **Shared blocklist & decision cache ([`worker/src/app.js`](worker/src/app.js) · [`flywheelStore.js`](worker/src/flywheelStore.js))**: The Cloudflare Worker checks the shared L2 account `blacklist` (author, retweeter, and quoted handles) and D1 post cache (`post_decisions`), then applies salted SHA-256 IP rate limits and daily global caps before model inference.
+3. **Parent context & quote separation ([`worker/src/aiVerifier.js`](worker/src/aiVerifier.js))**: Deduplicates parent-post context once per thread and asks a lightweight cloud decision model for a score and quote attribution only (see [`worker/src/aiVerifier.js`](worker/src/aiVerifier.js) and [`docs/api-spec.md`](docs/api-spec.md) for exact model IDs, thresholds, and Blue-verified prior weights):
+   - **Slop patterns**: Pseudo-expert AI templates (fake agreement + punchline, structured contrast breakdowns, forced follow-up hooks), empathy-then-pitch soft ads, and mutual-follow account-farming noise.
+   - **Human speech safeguards**: Short colloquial reactions, direct technical answers, crisp one-sentence opinions or banter, everyday profanity, community memes, utility calls like `@grok`, first-hand debugging logs, and genuine announcements.
+   - **Quote separation**: Distinguishes `OUTER` vs `QUOTED_ONLY` slop so normal replies quoting a spam post stay visible.
+4. **Post-first handling & shared list calibration (`POST /api/v1/signal`)**: Accounts join the shared blocklist only after repeated high-confidence hits or multi-user review. Any single **Allow** or **Trust** action restores visibility immediately, returns auto-escalated accounts to post-level checks, and records samples for offline review.
+
+### Keeping the Timeline Steady ([`docs/x-anti-jitter-sota.md`](docs/x-anti-jitter-sota.md))
+
+Hiding a reply does not make the posts below jump:
+
+- **Fade opacity, then atomic hide**: Asynchronous matches and manual hides fade via compositor `opacity` without changing layout height, then switch atomically to `display: none` (while matches above or crossing the top edge hide immediately), clearing nested host wrappers to `0px` to avoid repeated `ResizeObserver` reflows.
+- **Natural-height mask**: Mask mode uses an `absolute` overlay (`inset: 0`) with `overflow-anchor: none` and `inert` so post height never changes.
+- **Pre-paint scroll compensation**: A `MutationObserver` on the anchor `cellInnerDiv.style` intercepts X's async `translateY` updates before browser paint using document-absolute coordinates (`rect.top + scrollY`), while re-verifying live `tweetId` values against virtual-list node recycling.
+
+</details>
+
+<details>
+<summary><strong>Self-Hosted Cloudflare Worker, Local Dev & Repository Map (Node.js >= 22.5)</strong></summary>
+
+### Deploy Your Own Cloudflare Worker
+
+[`worker/`](worker/) shares the exact same backend core as the local Node adapter and runs on a free Cloudflare account:
 
 ```bash
-# 1. Create a D1 database and apply the schema (copy database_id into wrangler.toml)
+# 1. Create a D1 database and apply the schema (add the returned database_id to wrangler.toml)
 npx wrangler@4 d1 create anti-slop-db
 npx wrangler@4 d1 execute anti-slop-db --remote --file=worker/schema.sql --yes
 
-# 2. Configure the AI classifier secret
+# 2. Configure classifier secret (env var name: GEMINI_API_KEY)
 npx wrangler@4 secret put GEMINI_API_KEY
 # (Optional) Configure a custom salt for IP rate-limit digests
 npx wrangler@4 secret put IP_HASH_SALT
@@ -144,46 +178,37 @@ npx wrangler@4 secret put IP_HASH_SALT
 npx wrangler@4 deploy
 ```
 
-Paste your deployed Worker URL into the extension dashboard under **Cloud & Model**. If you repackage the extension for custom distribution, update `DEFAULT_FLYWHEEL_URL` in [`extension/src/shared.js`](extension/src/shared.js) and `host_permissions` in [`extension/manifest.json`](extension/manifest.json).
+Paste your deployed Worker URL into the dashboard under **Settings → Advanced & Self-Hosted**. If you redistribute custom builds, update `DEFAULT_FLYWHEEL_URL` in [`extension/src/shared.js`](extension/src/shared.js) and `host_permissions` in [`extension/manifest.json`](extension/manifest.json).
 
----
-
-<details>
-<summary><strong>Local Development, Tests & Evaluation (Node.js >= 22.5)</strong></summary>
+### Local Node Server & Evaluation Scripts
 
 The local Node adapter runs over built-in `node:sqlite`; see [`docs/api-spec.md`](docs/api-spec.md) for endpoint details:
 
 ```bash
 cp .env.example .env
-npm start            # Listens on http://127.0.0.1:8787 by default
+npm start                    # Starts local server on http://127.0.0.1:8787
+npm test                     # Runs server, worker, and extension tests (including anti-jitter contracts)
+npm run pack                 # Validates versions, locales, copy rules, and builds dist/*.zip
+npm run sync:samples         # Incrementally syncs remote feedback samples into local eval sets
+npm run eval:suite           # Runs time-split offline evaluation (baseline-v1 / dev / holdout)
+npm run logs                 # Inspects recent remote decision audit logs
 ```
 
-Common test and evaluation commands:
+### Repository Structure
 
-```bash
-npm test                     # Run all extension and server unit tests
-npm run pack                 # Verify versions, locales, copy rules, and build dist/*.zip
-npm run eval                 # Inspect local sample distribution (or replay with API key)
-npm run eval -- --remote     # Pull remote D1 samples and stats
-npm run logs                 # Inspect recent remote decision audit logs
-```
-
-</details>
-
-<details>
-<summary><strong>Repository Structure & Documentation</strong></summary>
-
-- **Extension**: [`extension/`](extension/) (`zh_CN` and `zh_TW` locales)
-- **Backend**: [`worker/`](worker/) (Cloudflare Worker + D1), [`server/`](server/) (local Node + `node:sqlite` adapter)
-- **Website**: [`site/`](site/) (hosted at [baku.kuhung.me](https://baku.kuhung.me/))
-- **Docs & Assets**: [`docs/api-spec.md`](docs/api-spec.md) · [`docs/brand-guidelines.md`](docs/brand-guidelines.md) · [`docs/store-listing.md`](docs/store-listing.md) · [`CHANGELOG.md`](CHANGELOG.md)
+- **Extension**: [`extension/`](extension/) (`zh_CN` & `zh_TW` store metadata; popup and dashboard UI currently in Simplified Chinese)
+- **Cloudflare Worker Backend**: [`worker/`](worker/) (Cloudflare Worker + D1 schema & handler)
+- **Local Server & Eval**: [`server/`](server/) (`node:sqlite` adapter, sample sync, and evaluation runner)
+- **Website**: [`site/`](site/) (React + Vite, deployed at [baku.kuhung.me](https://baku.kuhung.me/))
+- **Docs**: [`docs/api-spec.md`](docs/api-spec.md) · [`docs/brand-guidelines.md`](docs/brand-guidelines.md) · [`docs/x-anti-jitter-sota.md`](docs/x-anti-jitter-sota.md) · [`docs/store-listing.md`](docs/store-listing.md) · [`CHANGELOG.md`](CHANGELOG.md)
 
 </details>
 
 ---
 
-## More Projects & License
+## Install, Contributing & License
 
-- **Official Website & Demo**: [baku.kuhung.me](https://baku.kuhung.me/)
-- **More from the author**: [kuhung.me](https://kuhung.me/)
-- Licensed under the [MIT License](LICENSE).
+- **Install**: [Chrome Web Store](https://chromewebstore.google.com/detail/baku-%E9%9D%99%E8%B2%98-for-x/dkcjdiemeobepaahioaakahjijoigoad) · [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aidahmmeijkeljnfamincjidceplhkje) · [Official Website baku.kuhung.me](https://baku.kuhung.me/)
+- **Privacy & Author**: [Privacy Policy](https://kuhung.me/baku-privacy/) · [kuhung.me](https://kuhung.me/)
+- **Contributing**: Issues with missed or falsely hidden examples and pull requests are welcome. For changes to [`extension/src/content.js`](extension/src/content.js) or [`content.css`](extension/src/content.css), read [`docs/x-anti-jitter-sota.md`](docs/x-anti-jitter-sota.md) first; run `npm test` and `npm run pack` before submitting a PR.
+- **License**: [MIT License](LICENSE)
